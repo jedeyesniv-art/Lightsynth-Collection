@@ -33,8 +33,16 @@
 #include <iterator>
 #include <vector>
 
+#ifdef _WIN32
 #include <windows.h>  // EnumDisplaySettingsW, MessageBoxW
 #include <dwmapi.h>   // DwmSetWindowAttribute (the Lightshow: cloaked until off-screen)
+#else   // the macOS port: no Lightshow window tricks; the display's size from CoreGraphics; restart by exec
+#include <CoreGraphics/CoreGraphics.h>
+#include <SDL3/SDL.h>
+#include <crt_externs.h>
+#include <mach-o/dyld.h>
+#include <unistd.h>
+#endif
 #include "neon_core.h"
 
 REXCVAR_DEFINE_STRING(neon_gpu_backend, "any", "Neon",
@@ -52,8 +60,10 @@ REXCVAR_DEFINE_STRING(neon_showcase_pos, "", "Neon",
                       "exists, as a tool window that never takes the focus (moved from our own process: the launcher "
                       "moving it waited on us while we started up)");
 
+#ifdef _WIN32
 std::atomic<HWND> g_showcase_hwnd{nullptr};   // the window (cloaked by ShowHook), for ShowcaseDrawing
 HHOOK g_show_hook = nullptr;                   // NeonApp::ShowHook, until our window has been shown
+#endif
 
 REXCVAR_DEFINE_STRING(neon_install, "", "Neon",
                       "Install the dashboard file from this dash.xex (or a zip holding it) into game\ next to neon.exe "
@@ -74,10 +84,13 @@ class NeonApp : public rex::ReXApp {
     // The Lightshow: our window is cloaked the moment it is shown (it opens big in the middle of the screen and may
     // only move off-screen once drawing: ShowcaseDrawing). A hook on this (the UI) thread's messages, before the
     // window exists: WM_SHOWWINDOW comes just before a window becomes visible.
+#ifdef _WIN32
     if (!REXCVAR_GET(neon_showcase_pos).empty())
       g_show_hook = SetWindowsHookExW(WH_CALLWNDPROC, ShowHook, nullptr, GetCurrentThreadId());
+#endif
     return app;
   }
+#ifdef _WIN32
   static LRESULT CALLBACK ShowHook(int code, WPARAM wp, LPARAM lp) {
     const auto* m = reinterpret_cast<const CWPSTRUCT*>(lp);
     if (code == HC_ACTION && m->message == WM_SHOWWINDOW && m->wParam && !GetParent(m->hwnd) &&
@@ -91,6 +104,7 @@ class NeonApp : public rex::ReXApp {
     }
     return CallNextHookEx(nullptr, code, wp, lp);
   }
+#endif
   static NeonApp* instance() { return instance_; }
 
   // The on-screen readout (readout.cpp): created and destroyed on the UI thread.
@@ -119,7 +133,11 @@ class NeonApp : public rex::ReXApp {
         REXLOG_ERROR("install: {}", problem);
       std::fprintf(stderr, "%s\n", problem.empty() ? "installed" : problem.c_str());
       rex::FlushLogging();
+#ifdef _WIN32
       ExitProcess(problem.empty() ? 0 : 2);
+#else
+      std::_Exit(problem.empty() ? 0 : 2);
+#endif
     }
     std::vector<std::filesystem::path> dirs = {exe_dir / "game", exe_dir};
     for (auto dir = exe_dir; dir.has_relative_path(); dir = dir.parent_path()) {
@@ -176,9 +194,14 @@ class NeonApp : public rex::ReXApp {
       return false;
     if (const std::string problem = neon_core::Check(game_data_root_ / neon_core::XexName()); !problem.empty()) {
       REXLOG_ERROR("{}: {}", neon_core::XexName(), problem);
+#ifdef _WIN32
       const std::wstring text = std::filesystem::path(std::u8string(problem.begin(), problem.end())).wstring();
       if (REXCVAR_GET(neon_exit_after) <= 0)  // (tests: no box to wait on)
         MessageBoxW(nullptr, text.c_str(), L"Neon", MB_OK | MB_ICONERROR);
+#else
+      if (REXCVAR_GET(neon_exit_after) <= 0)
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Neon", problem.c_str(), nullptr);
+#endif
       return false;
     }
     return true;
@@ -197,7 +220,7 @@ class NeonApp : public rex::ReXApp {
       config.gpu_plugin = "xenos";
     if (!config.graphics) {
       if (rex::cvar::GetFlagSource("neon_gpu_backend") == rex::cvar::Source::kDefault)
-        rex::cvar::SetFlagByName("neon_gpu_backend", neon_settings::Str("gpu", "d3d12"));
+        rex::cvar::SetFlagByName("neon_gpu_backend", neon_settings::Str("gpu", neon_settings::kDefaultGpu));
       const std::string backend = REXCVAR_GET(neon_gpu_backend);
       config.graphics = rex::system::LoadGpuPlugin(config.gpu_plugin, backend);
       if (!config.graphics && backend != "any") {
@@ -235,11 +258,21 @@ class NeonApp : public rex::ReXApp {
       if (rex::cvar::GetFlagSource(name) != rex::cvar::Source::kDefault)
         return;
     }
+#ifdef _WIN32
     DEVMODEW mode{};
     mode.dmSize = sizeof(mode);
     if (!EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode) || mode.dmPelsWidth == 0 ||
         mode.dmPelsHeight == 0)
       return;
+#else   // the main display's mode in real pixels (a Retina "looks like" size is half of them)
+    struct { size_t dmPelsWidth = 0, dmPelsHeight = 0; } mode;
+    if (CGDisplayModeRef m = CGDisplayCopyDisplayMode(CGMainDisplayID())) {
+      mode.dmPelsWidth = CGDisplayModeGetPixelWidth(m);
+      mode.dmPelsHeight = CGDisplayModeGetPixelHeight(m);
+      CGDisplayModeRelease(m);
+    }
+    if (mode.dmPelsWidth == 0 || mode.dmPelsHeight == 0) return;
+#endif
     const double fit = std::min(double(mode.dmPelsWidth) / GuestWidth, double(mode.dmPelsHeight) / GuestHeight);
     const double chosen = neon_settings::Num("render_scale", 0);   // ("auto" reads as 0)
     const int32_t scale = std::clamp(chosen >= 1 ? int32_t(chosen) : int32_t(std::floor(fit + 0.01)), 1, MaxScale);
@@ -303,11 +336,13 @@ class NeonApp : public rex::ReXApp {
       // The Lightshow: the window goes off-screen once Neon is drawing (ShowcaseDrawing); until then it is cloaked
       // (drawn as usual, shown nowhere: it opened big in the middle of the screen for half a second, seen
       // behind the launcher's window). ShowHook cloaks it as it is shown; this is the fallback.
+#ifdef _WIN32
       if (!REXCVAR_GET(neon_showcase_pos).empty()) {
         g_showcase_hwnd = static_cast<HWND>(window()->GetNativeWindowHandle());
         const BOOL cloak = TRUE;
         if (g_showcase_hwnd) DwmSetWindowAttribute(g_showcase_hwnd, DWMWA_CLOAK, &cloak, sizeof cloak);
       }
+#endif
     }
     // The settings menu (Back / Esc; neon_menu.h), the Lightsynth Collection's.
     neon_menu::Host host;
@@ -351,6 +386,16 @@ class NeonApp : public rex::ReXApp {
   // command line, then end this one with exit code 75 - the Lightsynth launcher then follows the new process.
   void Restart() {
     REXLOG_INFO("neon: restarting for the new settings");
+#ifndef _WIN32
+    // macOS: the same program and arguments in this process (exec keeps the process id, so the launcher, waiting
+    // on it, just goes on waiting)
+    char exe[4096] = {};
+    uint32_t size = sizeof exe;
+    rex::FlushLogging();
+    if (_NSGetExecutablePath(exe, &size) == 0) execv(exe, *_NSGetArgv());
+    REXLOG_ERROR("neon: restart failed");
+    return;
+#else
     wchar_t exe[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::wstring cmd = GetCommandLineW();
@@ -366,6 +411,7 @@ class NeonApp : public rex::ReXApp {
     CloseHandle(pi.hProcess);
     rex::FlushLogging();
     TerminateProcess(GetCurrentProcess(), 75);
+#endif
   }
 
   // ReXApp::OnDestroy destroys the window before the runtime; shut input down first (the SDK exit crash fixed
@@ -501,6 +547,7 @@ void neon_app::Quit() {
 // --neon_showcase_pos: off-screen once drawing. Moved before its graphics started (at the window's creation), the
 // window's captured picture stayed black for good (the Lightsynth launcher's capture, 2026-11-23); moved after, it
 // is fine. ASYNCWINDOWPOS: from the guest thread, without waiting for the UI thread.
+#ifdef _WIN32
 void neon_app::ShowcaseDrawing() {
   int sx = 0, sy = 0;
   if (!g_showcase_hwnd || std::sscanf(REXCVAR_GET(neon_showcase_pos).c_str(), "%d,%d", &sx, &sy) != 2) return;
@@ -519,5 +566,10 @@ void neon_app::ShowcaseUncloak() {
   done = true;
   REXLOG_INFO("showcase: off-screen, uncloaked");
 }
+#else
+// macOS: no Lightshow yet (it captures windows the Windows way), so nothing to move or uncloak.
+void neon_app::ShowcaseDrawing() {}
+void neon_app::ShowcaseUncloak() {}
+#endif
 
 REX_DEFINE_APP(neon, NeonApp::Create)

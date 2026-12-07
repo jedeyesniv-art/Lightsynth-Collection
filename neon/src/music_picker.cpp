@@ -4,6 +4,7 @@
 
 #include <rex/logging.h>
 
+#ifdef _WIN32
 #include <windows.h>
 #include <shobjidl.h>
 
@@ -75,3 +76,12 @@ std::vector<std::filesystem::path> PickMusic(void* owner, bool folder) {
 }
 
 }  // namespace neon_picker
+#else
+// macOS (the port): no file picker yet - drop music files / folders on Neon's window instead.
+namespace neon_picker {
+std::vector<std::filesystem::path> PickMusic(void*, bool) {
+  REXLOG_INFO("neon: no file picker on macOS yet - drop music onto the window");
+  return {};
+}
+}  // namespace neon_picker
+#endif

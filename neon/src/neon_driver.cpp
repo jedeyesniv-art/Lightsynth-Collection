@@ -31,7 +31,11 @@
 #include <string>
 #include <thread>
 
+#ifdef _WIN32
 #include <windows.h>  // TerminateProcess
+#else
+#include <cstdlib>    // _Exit
+#endif
 
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
@@ -337,7 +341,11 @@ void StartWatchdog() {
       if (exit_after > 0 && std::chrono::steady_clock::now() - start >= std::chrono::seconds(exit_after)) {
         REXLOG_INFO("neon: --neon_exit_after={} reached, quitting", exit_after);
         rex::FlushLogging();
+#ifdef _WIN32
         TerminateProcess(GetCurrentProcess(), 0);
+#else
+        std::_Exit(0);
+#endif
       }
     }
   }).detach();

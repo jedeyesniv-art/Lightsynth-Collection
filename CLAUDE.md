@@ -44,7 +44,7 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
     installed ReXGlue SDK in neon\third_party\rexglue-sdk\win-amd64, not in git). Generated C++ (neon\generated\
     default / trimmed, made from dash.xex) and neon\out are git-ignored. Full build ~10 min. Notes: neon\CLAUDE.md.
 
-## macOS port (branch mac-port; phases 1-3 of 6)
+## macOS port (branch mac-port; phases 1-4 of 6)
 - tools/build_mac.sh: fetches third_party (SDL 3.4.16, miniaudio, sse2neon, the two cores, Musashi), patches the
   cores' old zlib (fdopen vs the current SDK), builds the cores as .dylib, then build/ and tripatron/build/.
 - Runs: the launcher (build/lightsynth), Psychedelia, Colourspace, the VLM, Trip-A-Tron (headless + windowed checked
@@ -69,7 +69,19 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   pick DXIL or MSL. Verified: CRT++ in Psychedelia, the VLM and Trip-A-Tron (renderer gpu, "crt shader ready");
   VLM-2's two compute pipelines create on Metal (a standalone test) - its pictures untested without firmware, and
   the CPU / GPU match (vlm2test --gpu, Windows-only) not checked on Metal.
-- Not yet: Neon (phase 4), app bundles (phase 5), the Lightshow (ls_show_none.cpp / show_pad_none.cpp; phase 6),
+- Neon (phase 4, 2026-12-07): tools/build_neon_mac.sh = the ReXGlue SDK at bd833a2a + patches 0001-0011 (as on
+  Windows) built with its mac-arm64 preset (Vulkan through MoltenVK; no D3D12) into neon/third_party/rexglue-sdk/
+  mac-arm64, then the WHOLE dashboard (codegen from Private/Neon/dash.xex) -> neon/out/build/mac-arm64-release/neon;
+  the launcher looks there (Progs() dev path, __APPLE__). The trimmed build is Windows-only (trim_trace.cpp patches
+  x86 trampolines: #error on macOS). Neon's sources: _WIN32 guards with macOS parts - the system audio tap
+  (../src/mac_audio.mm) for "listen", CommonCrypto SHA-256 + /usr/bin/tar for --neon_install, CoreGraphics for the
+  display size (render scale), the menu's pad / keys through SDL, Restart = execv (same pid: the launcher keeps
+  following it), SDL message boxes; no profiler, file picker (drop files on the window), Lightshow window tricks.
+  neon_settings::kDefaultGpu = vulkan on macOS (the settings file's default too). The codegen rewrites
+  neon_manifest.toml / generated/rexglue.cmake sdk_version to 0.10.1 (the patched SDK's git describe): don't
+  commit that. Verified: 60 fps at 2x (2560x1440, M4 Pro), 100 presets, 0 errors; from the app it hears the tap.
+  Picture not seen by me (no screen capture permission here).
+- Not yet: app bundles (phase 5), the Lightshow (ls_show_none.cpp / show_pad_none.cpp; phase 6),
   Add to Steam, Neon's restart-follow (NewestProcess).
 - Windows code stays as it was, behind #ifdef _WIN32. src/platform.h (LS_CORE_EXT / LS_EXE_EXT); src/mac_proc.h =
   the launcher's few Win32 process calls (CreateProcess / WaitForSingleObject / exit codes) as posix_spawn /

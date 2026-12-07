@@ -3,6 +3,7 @@
 
 #include <rex/logging.h>
 
+#ifdef _WIN32
 #include <windows.h>
 
 #include <algorithm>
@@ -70,3 +71,10 @@ void Apply(uint8_t* record) {
 }
 
 }  // namespace show_pad
+#else
+// macOS (the port): no Lightshow yet, so never a block to read.
+namespace show_pad {
+bool Open(const std::string&) { return false; }
+void Apply(uint8_t*) {}
+}  // namespace show_pad
+#endif

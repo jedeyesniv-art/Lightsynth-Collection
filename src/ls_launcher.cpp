@@ -171,7 +171,12 @@ const std::vector<Prog>& Progs() {
         "Here: Neon itself, running natively on the PC, "
         "listening to whatever the PC plays (or files dropped on its window), at full resolution and 60 frames a "
         "second. D-pad: preset and bank; Back: the readout; Esc twice quits."},
-       "neon.exe", "neon_exe", {"..\\neon\\dist\\Neon\\neon.exe"}, "--neon_from_launcher=true",
+       "neon.exe", "neon_exe",
+       {"..\\neon\\dist\\Neon\\neon.exe"
+#ifdef __APPLE__
+        , "..\\neon\\out\\build\\mac-arm64-release\\neon"   // (the macOS port's build: the whole dashboard)
+#endif
+       }, "--neon_from_launcher=true",
        "Neon"},
       {"show", "LIGHTSHOW", "ALL OF THEM - MIXED LIVE", "DIRECTED BY THE MUSIC",
        "THE LIGHT SYNTHS MIXED LIKE LIVE TELEVISION, THE MUSIC CHOOSING THE CUTS",
