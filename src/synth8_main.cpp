@@ -18,7 +18,9 @@
 // Start = music mode (off / pulse / full), Back = menu.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <climits>
@@ -33,6 +35,7 @@
 #include <vector>
 
 #include "../third_party/vice-libretro/libretro-common/include/libretro.h"
+#include "platform.h"
 #include "controls.h"
 #include "crt.h"
 #include "flash_guard.h"
@@ -83,7 +86,7 @@ music_mode = 2
 )";
 
 const Title kTitles[] = {
-    {"psychedelia", "Psychedelia", "vice_x64_libretro.dll",
+    {"psychedelia", "Psychedelia", "vice_x64_libretro" LS_CORE_EXT,
      {"Psychedelia (1984)(Llamasoft).d64", "psychedelia.d64", "psychedelia.prg"},
      {{"vice_c64_model", "C64 PAL auto"}, {"vice_joyport", "2"}, {"vice_autostart", "enabled"},
       {"vice_drive_true_emulation", "disabled"}, {"vice_autoloadwarp", "enabled"}, {"vice_statusbar", "disabled"},
@@ -96,7 +99,7 @@ const Title kTitles[] = {
      // VICE's 384 x 272: the C64 screen at (32, 35); its last text row (24) is Psychedelia's message line
      // (WriteLastLineBufferToScreen: screen RAM + $3C0), so 24 rows of 8 lines
      {32, 35, 320, 192}},
-    {"colourspace", "Colourspace", "atari800_libretro.dll",
+    {"colourspace", "Colourspace", "atari800_libretro" LS_CORE_EXT,
      {"Colourspace A.atr", "colourspace.atr", "colourspace.xex"},
      {{"atari800_system", "400/800 (OS B)"}, {"atari800_ntscpal", "PAL"}, {"atari800_internalbasic", "disabled"},
       {"atari800_sioaccel", "enabled"}, {"atari800_opt1", "disabled"}, {"atari800_resolution", "336x240"}},
@@ -387,9 +390,13 @@ int main(int argc, char** argv) {
   {
     std::string want = title_arg;
     if (want.empty()) {   // by the program's name
+#ifdef _WIN32
       char path[1024] = {};
       GetModuleFileNameA(nullptr, path, sizeof path);
       want = fs::path(path).stem().string();
+#else
+      want = fs::path(argv[0]).stem().string();
+#endif
       for (auto& ch : want) ch = char(std::tolower(static_cast<unsigned char>(ch)));
     }
     for (const Title& t : kTitles)
@@ -581,9 +588,11 @@ int main(int argc, char** argv) {
   if (win && show_x != INT_MIN) {   // the Lightshow: off-screen from the start (the launcher never moves it)
     // a tool window (no taskbar button), set while hidden, in our own process - not SDL's UTILITY flag: that makes
     // an owned window (a hidden parent), which the launcher's search for our window passes over
+#ifdef _WIN32
     if (HWND h = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(win),
                                                          SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)))
       SetWindowLongPtrW(h, GWL_EXSTYLE, (GetWindowLongPtrW(h, GWL_EXSTYLE) | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
+#endif
     SDL_SetWindowPosition(win, show_x, show_y);
     SDL_ShowWindow(win);
   }

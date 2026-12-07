@@ -6,6 +6,11 @@
 #include <cstring>
 #include <system_error>
 
+#ifndef _WIN32
+#include <strings.h>
+#define _stricmp strcasecmp
+#endif
+
 namespace fs = std::filesystem;
 
 namespace steamsc {
@@ -83,6 +88,16 @@ Node Int(const char* key, uint32_t v) {
 }
 Node Map(const char* key) { Node n; n.type = 0; n.key = key; return n; }
 
+// fopen with a path on any system (Windows: wide).
+FILE* OpenFile(const fs::path& p, const char* mode) {
+#ifdef _WIN32
+  const std::wstring m(mode, mode + std::strlen(mode));
+  return _wfopen(p.c_str(), m.c_str());
+#else
+  return std::fopen(p.c_str(), mode);
+#endif
+}
+
 const Node* Child(const Node& n, const char* key) {
   for (const Node& k : n.kids)
     if (_stricmp(k.key.c_str(), key) == 0) return &k;
@@ -91,7 +106,7 @@ const Node* Child(const Node& n, const char* key) {
 
 std::string ReadAll(const fs::path& p) {
   std::string s;
-  if (FILE* f = _wfopen(p.c_str(), L"rb")) {
+  if (FILE* f = OpenFile(p, "rb")) {
     char buf[8192];
     for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) s.append(buf, n);
     std::fclose(f);
@@ -208,7 +223,7 @@ std::string Add(Shortcut& sc, const std::string& name, const fs::path& exe, cons
   // keep the old file once, then write the new one
   std::error_code ec;
   if (fs::exists(file, ec)) fs::copy_file(file, fs::path(file).concat(".bak"), fs::copy_options::overwrite_existing, ec);
-  FILE* f = _wfopen(file.c_str(), L"wb");
+  FILE* f = OpenFile(file, "wb");
   if (!f) return "could not write Steam's shortcuts.vdf";
   const bool ok = std::fwrite(out.data(), 1, out.size(), f) == out.size();
   std::fclose(f);

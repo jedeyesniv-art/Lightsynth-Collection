@@ -24,8 +24,10 @@
 // Settings: userdata\vlm_settings.txt. Keys: Esc / Back = settings menu, F11 = fullscreen.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>  // (the Lightshow: our window as a tool window)
+#endif
 
 #include <algorithm>
 #include <climits>
@@ -414,9 +416,11 @@ int main(int argc, char** argv) {
   if (win && show_x != INT_MIN) {   // the Lightshow: off-screen from the start (the launcher never moves it)
     // a tool window (no taskbar button), set while hidden, in our own process - not SDL's UTILITY flag: that makes
     // an owned window (a hidden parent), which the launcher's search for our window passes over
+#ifdef _WIN32
     if (HWND h = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(win),
                                                          SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)))
       SetWindowLongPtrW(h, GWL_EXSTYLE, (GetWindowLongPtrW(h, GWL_EXSTYLE) | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
+#endif
     SDL_SetWindowPosition(win, show_x, show_y);
     SDL_ShowWindow(win);
   }

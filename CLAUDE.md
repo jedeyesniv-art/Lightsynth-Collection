@@ -44,6 +44,20 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
     installed ReXGlue SDK in neon\third_party\rexglue-sdk\win-amd64, not in git). Generated C++ (neon\generated\
     default / trimmed, made from dash.xex) and neon\out are git-ignored. Full build ~10 min. Notes: neon\CLAUDE.md.
 
+## macOS port (branch mac-port; phase 1 of 6)
+- tools/build_mac.sh: fetches third_party (SDL 3.4.16, miniaudio, sse2neon, the two cores, Musashi), patches the
+  cores' old zlib (fdopen vs the current SDK), builds the cores as .dylib, then build/ and tripatron/build/.
+- Runs: the launcher (build/lightsynth), Psychedelia, Colourspace, the VLM, Trip-A-Tron (headless + windowed checked
+  2026-12-07); VLM-2 builds (vlm2_hd.cpp's SSE2 through sse2neon on ARM), untested without firmware.
+- Not yet: music (music.cpp's loopback is WASAPI-only: "loopback capture unavailable"; phase 2), CRT looks and
+  VLM-2's GPU replay (DXIL-only shaders: the GPU renderer is refused, the default Metal renderer is used; phase 3),
+  Neon (phase 4), app bundles (phase 5), the Lightshow (ls_show_none.cpp / show_pad_none.cpp; phase 6), Add to
+  Steam, Neon's restart-follow (NewestProcess).
+- Windows code stays as it was, behind #ifdef _WIN32. src/platform.h (LS_CORE_EXT / LS_EXE_EXT); src/mac_proc.h =
+  the launcher's few Win32 process calls (CreateProcess / WaitForSingleObject / exit codes) as posix_spawn /
+  waitpid under the same names; ls_launcher NativeName() turns Progs()' "..\\x\\y.exe" into "../x/y".
+- Trip-A-Tron's --wav=<file> WRITES its audio there (use --music= to play a file in).
+
 ## Launcher (lightsynth.exe -> LightsynthCollection.exe)
 - src/ls_launcher.cpp (process / focus handling from the Tempest Collection's launcher) + src/ls_view.cpp (3:4 cover
   panels, pixel font, warp). Entries in date order: psy, csp (next to the launcher, --from-launcher), trip

@@ -16,9 +16,11 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>  // (the Lightshow: our window as a tool window)
+#endif
 
 #include <algorithm>
 #include <climits>
@@ -260,6 +262,7 @@ int main(int argc, char** argv) {
   }
 
   // A crash: where, into the log (module + offset; then the stack's words that point into code)
+#ifdef _WIN32
   SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* ep) -> LONG {
     auto where = [](uintptr_t a) {
       HMODULE m = nullptr;
@@ -284,6 +287,7 @@ int main(int argc, char** argv) {
     }
     return EXCEPTION_CONTINUE_SEARCH;
   });
+#endif
   // SDL's own messages (the GPU's errors among them) into our stderr - the log, from the launcher
   SDL_SetLogOutputFunction(
       [](void*, int, SDL_LogPriority, const char* m) { fprintf(stderr, "SDL: %s\n", m); }, nullptr);
@@ -308,9 +312,11 @@ int main(int argc, char** argv) {
   if (win && placed) {  // the Lightshow: off-screen from the start (the launcher never moves it)
     // a tool window (no taskbar button), set while hidden, in our own process - not SDL's UTILITY flag: that makes
     // an owned window (a hidden parent), which the launcher's search for our window passes over
+#ifdef _WIN32
     if (HWND h = static_cast<HWND>(
             SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)))
       SetWindowLongPtrW(h, GWL_EXSTYLE, (GetWindowLongPtrW(h, GWL_EXSTYLE) | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
+#endif
     SDL_SetWindowPosition(win, show_x, show_y);
     SDL_ShowWindow(win);
   }

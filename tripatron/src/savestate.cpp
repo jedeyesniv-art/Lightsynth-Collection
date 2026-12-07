@@ -112,10 +112,21 @@ struct In {
   }
 };
 
+// fopen with a path on any system (Windows: wide; the macOS port: plain).
+FILE* OpenFile(const fs::path& p, const char* mode) {
+#ifdef _WIN32
+  FILE* f = nullptr;
+  const std::wstring m(mode, mode + std::strlen(mode));
+  return _wfopen_s(&f, p.wstring().c_str(), m.c_str()) == 0 ? f : nullptr;
+#else
+  return std::fopen(p.c_str(), mode);
+#endif
+}
+
 std::vector<uint8_t> ReadFile(const fs::path& path) {
   std::vector<uint8_t> v;
   FILE* f = nullptr;
-  if (_wfopen_s(&f, path.wstring().c_str(), L"rb") != 0 || !f) return v;
+  if (!(f = OpenFile(path, "rb")) || !f) return v;
   std::fseek(f, 0, SEEK_END);
   long n = std::ftell(f);
   std::fseek(f, 0, SEEK_SET);
@@ -193,7 +204,7 @@ bool Save(const fs::path& path, st::Machine& m, const std::string& game, const s
   fs::path tmp = path;
   tmp += ".new";
   FILE* f = nullptr;
-  if (_wfopen_s(&f, tmp.wstring().c_str(), L"wb") != 0 || !f) return *error = "can't write it", false;
+  if (!(f = OpenFile(tmp, "wb")) || !f) return *error = "can't write it", false;
   const bool written = std::fwrite(file.b.data(), 1, file.b.size(), f) == file.b.size();
   std::fclose(f);
   if (!written) return fs::remove(tmp, ec), *error = "can't write it", false;
