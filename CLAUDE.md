@@ -44,7 +44,7 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
     installed ReXGlue SDK in neon\third_party\rexglue-sdk\win-amd64, not in git). Generated C++ (neon\generated\
     default / trimmed, made from dash.xex) and neon\out are git-ignored. Full build ~10 min. Notes: neon\CLAUDE.md.
 
-## macOS port (branch mac-port; phases 1-2 of 6)
+## macOS port (branch mac-port; phases 1-3 of 6)
 - tools/build_mac.sh: fetches third_party (SDL 3.4.16, miniaudio, sse2neon, the two cores, Musashi), patches the
   cores' old zlib (fdopen vs the current SDK), builds the cores as .dylib, then build/ and tripatron/build/.
 - Runs: the launcher (build/lightsynth), Psychedelia, Colourspace, the VLM, Trip-A-Tron (headless + windowed checked
@@ -58,10 +58,19 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   from a shell hear nothing. MAC_AUDIO_DEBUG=1 logs the peak level about once a second. Test from a shell:
   open -n --env MAC_AUDIO_DEBUG=1 --stderr <file> "build/Lightsynth Collection.app" --args --autostart=3
   (the child's log: build/userdata/logs/<id>.log). Verified: launcher and vlm (autostarted) hear music, peaks ~0.5.
-- Not yet: CRT looks and
-  VLM-2's GPU replay (DXIL-only shaders: the GPU renderer is refused, the default Metal renderer is used; phase 3),
-  Neon (phase 4), app bundles (phase 5), the Lightshow (ls_show_none.cpp / show_pad_none.cpp; phase 6), Add to
-  Steam, Neon's restart-follow (NewestProcess).
+- Shaders (phase 3, 2026-12-07): tools/build_shaders_msl.py (brew install glslang spirv-cross; SDL_shadercross's
+  route: HLSL -> SPIR-V -> MSL) writes shaders/<name>.msl.h beside each .dxil.h, committed; rerun it after changing
+  any .hlsl (src/shaders and tripatron/src/shaders). Bindings as SDL_gpu.h's MSL rules: fragment t/s/b[n] = texture /
+  sampler / buffer(n); compute storage buffers shifted per HLSL space (glslang --shift-ssbo-binding per set) so
+  they follow the uniform buffer. Entry point main0. Every shader starts with "#pragma METAL fp math_mode(safe)" +
+  "contract(off)": SDL compiles MSL source with fast math on, and VLM-2's replay must round as the CPU's (Windows
+  builds them -Gis). (A .metallib would need Xcode's Metal Toolchain: xcodebuild -downloadComponent MetalToolchain.)
+  src/shader_code.h (+ tripatron copy): LS_SHADER_BYTES(name) / LS_SHADER_FORMAT / LS_SHADER_ENTRY / LS_SHADER_PROP
+  pick DXIL or MSL. Verified: CRT++ in Psychedelia, the VLM and Trip-A-Tron (renderer gpu, "crt shader ready");
+  VLM-2's two compute pipelines create on Metal (a standalone test) - its pictures untested without firmware, and
+  the CPU / GPU match (vlm2test --gpu, Windows-only) not checked on Metal.
+- Not yet: Neon (phase 4), app bundles (phase 5), the Lightshow (ls_show_none.cpp / show_pad_none.cpp; phase 6),
+  Add to Steam, Neon's restart-follow (NewestProcess).
 - Windows code stays as it was, behind #ifdef _WIN32. src/platform.h (LS_CORE_EXT / LS_EXE_EXT); src/mac_proc.h =
   the launcher's few Win32 process calls (CreateProcess / WaitForSingleObject / exit codes) as posix_spawn /
   waitpid under the same names; ls_launcher NativeName() turns Progs()' "..\\x\\y.exe" into "../x/y".

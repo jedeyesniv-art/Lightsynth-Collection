@@ -41,6 +41,7 @@
 #include "vlm2_engine.h"
 #include "vlm2_firmware.h"
 #include "vlm2_hd.h"
+#include "shader_code.h"
 #include "vlm2_menu.h"
 #include "vlm2_state.h"
 
@@ -326,7 +327,7 @@ int main(int argc, char** argv) {
     SDL_PropertiesID props = SDL_CreateProperties();
     SDL_SetPointerProperty(props, SDL_PROP_RENDERER_CREATE_WINDOW_POINTER, win);
     SDL_SetStringProperty(props, SDL_PROP_RENDERER_CREATE_NAME_STRING, "gpu");
-    SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_CREATE_GPU_SHADERS_DXIL_BOOLEAN, true);
+    SDL_SetBooleanProperty(props, LS_SHADER_PROP, true);
     if (!hd_cpu) ren = SDL_CreateRendererWithProperties(props);
     SDL_DestroyProperties(props);
   }
