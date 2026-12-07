@@ -3,6 +3,9 @@ project(LightsynthCollection VERSION 0.1.0 LANGUAGES C CXX)
 if(WIN32)
   enable_language(RC)
 endif()
+if(APPLE)
+  enable_language(OBJCXX)   # (src/mac_audio.mm)
+endif()
 # Windows resource files (icon + version): Windows only (the macOS port builds without them).
 function(ls_rc out name)
   if(WIN32)
@@ -47,6 +50,11 @@ add_library(lscommon STATIC src/settings.cpp src/volume.cpp src/runlog.cpp src/m
             $<IF:$<BOOL:${WIN32}>,src/show_pad.cpp,src/show_pad_none.cpp>)
 target_include_directories(lscommon PUBLIC src third_party/miniaudio)
 target_link_libraries(lscommon PUBLIC SDL3::SDL3-static)
+if(APPLE)   # the macOS port's ears: a Core Audio system audio tap (src/mac_audio.mm)
+  target_sources(lscommon PRIVATE src/mac_audio.mm)
+  set_source_files_properties(src/mac_audio.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(lscommon PUBLIC "-framework CoreAudio" "-framework Foundation")
+endif()
 target_compile_definitions(lscommon PUBLIC _CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
 
 # Virtual Light Machine (Jaguar CD, 1995).

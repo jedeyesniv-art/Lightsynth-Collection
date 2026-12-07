@@ -5,6 +5,9 @@ project(TripATron VERSION 3.0.1 LANGUAGES C CXX)
 if(WIN32)
   enable_language(RC)
 endif()
+if(APPLE)
+  enable_language(OBJCXX)   # (src/mac_audio.mm)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -85,6 +88,12 @@ add_executable(tripatron WIN32
   src/log.cpp
   src/crash.cpp)
 target_link_libraries(tripatron PRIVATE SDL3::SDL3-static musashi)
+if(APPLE)   # the macOS port's ears: the collection's Core Audio system audio tap (../src/mac_audio.mm)
+  target_sources(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/../src/mac_audio.mm)
+  set_source_files_properties(${CMAKE_SOURCE_DIR}/../src/mac_audio.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_include_directories(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/../src)
+  target_link_libraries(tripatron PRIVATE "-framework CoreAudio" "-framework Foundation")
+endif()
 # miniaudio 0.11.21 (public domain / MIT-0), as in our Neon port: loopback capture of the PC's sound.
 target_include_directories(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/third_party/miniaudio)
 set_source_files_properties(src/miniaudio_impl.cpp PROPERTIES COMPILE_OPTIONS "-w")

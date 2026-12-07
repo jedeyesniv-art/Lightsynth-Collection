@@ -44,12 +44,21 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
     installed ReXGlue SDK in neon\third_party\rexglue-sdk\win-amd64, not in git). Generated C++ (neon\generated\
     default / trimmed, made from dash.xex) and neon\out are git-ignored. Full build ~10 min. Notes: neon\CLAUDE.md.
 
-## macOS port (branch mac-port; phase 1 of 6)
+## macOS port (branch mac-port; phases 1-2 of 6)
 - tools/build_mac.sh: fetches third_party (SDL 3.4.16, miniaudio, sse2neon, the two cores, Musashi), patches the
   cores' old zlib (fdopen vs the current SDK), builds the cores as .dylib, then build/ and tripatron/build/.
 - Runs: the launcher (build/lightsynth), Psychedelia, Colourspace, the VLM, Trip-A-Tron (headless + windowed checked
   2026-12-07); VLM-2 builds (vlm2_hd.cpp's SSE2 through sse2neon on ARM), untested without firmware.
-- Not yet: music (music.cpp's loopback is WASAPI-only: "loopback capture unavailable"; phase 2), CRT looks and
+- Music (phase 2, 2026-12-07): src/mac_audio.mm = a Core Audio process tap (macOS 14.2+; everything playing except
+  this process) through a private aggregate device; music.cpp (both copies) StartLoopback uses it on __APPLE__, else
+  a capture device - BlackHole / Loopback / Soundflower if there, or LIGHTSYNTH_AUDIO_INPUT=<part of a name>
+  (=tap: the tap only). macOS hands silence to a program without "System Audio Recording" permission, and asks
+  only for an app bundle with NSAudioCaptureUsageDescription: tools/make_mac_app.sh -> build/Lightsynth
+  Collection.app (a wrapper that execs build/lightsynth); programs the launcher starts inherit it. Bare binaries
+  from a shell hear nothing. MAC_AUDIO_DEBUG=1 logs the peak level about once a second. Test from a shell:
+  open -n --env MAC_AUDIO_DEBUG=1 --stderr <file> "build/Lightsynth Collection.app" --args --autostart=3
+  (the child's log: build/userdata/logs/<id>.log). Verified: launcher and vlm (autostarted) hear music, peaks ~0.5.
+- Not yet: CRT looks and
   VLM-2's GPU replay (DXIL-only shaders: the GPU renderer is refused, the default Metal renderer is used; phase 3),
   Neon (phase 4), app bundles (phase 5), the Lightshow (ls_show_none.cpp / show_pad_none.cpp; phase 6), Add to
   Steam, Neon's restart-follow (NewestProcess).
