@@ -14,12 +14,22 @@
 namespace crt {
 namespace {
 
+#include "shader_code.h"
+#ifdef __APPLE__
+#include "shaders/crt.msl.h"
+#include "shaders/glow.msl.h"
+#include "shaders/psy_trail.msl.h"
+#include "shaders/psy_mix.msl.h"
+#include "shaders/scar.msl.h"
+#include "shaders/m7.msl.h"
+#else
 #include "shaders/crt.dxil.h"
 #include "shaders/glow.dxil.h"
 #include "shaders/psy_trail.dxil.h"
 #include "shaders/psy_mix.dxil.h"
 #include "shaders/scar.dxil.h"
 #include "shaders/m7.dxil.h"
+#endif
 
 // The shader's cbuffer (six float4s, see crt.frag.hlsl).
 struct Params {
@@ -109,10 +119,10 @@ bool MakeGlow(SDL_Renderer* r) {
   g_sampler = SDL_CreateGPUSampler(g_device, &si);
   if (!g_sampler) return false;
   SDL_GPUShaderCreateInfo info{};
-  info.code = k_glow_dxil;
-  info.code_size = sizeof(k_glow_dxil);
-  info.entrypoint = "main";
-  info.format = SDL_GPU_SHADERFORMAT_DXIL;
+  info.code = LS_SHADER_BYTES(glow);
+  info.code_size = sizeof(LS_SHADER_BYTES(glow));
+  info.entrypoint = LS_SHADER_ENTRY;
+  info.format = LS_SHADER_FORMAT;
   info.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
   info.num_samplers = 1;
   if (!(g_lin_shader = SDL_CreateGPUShader(g_device, &info))) return false;
@@ -132,8 +142,8 @@ SDL_GPURenderState* PsyState(SDL_Renderer* r, const unsigned char* code, size_t 
   SDL_GPUShaderCreateInfo info{};
   info.code = code;
   info.code_size = size;
-  info.entrypoint = "main";
-  info.format = SDL_GPU_SHADERFORMAT_DXIL;
+  info.entrypoint = LS_SHADER_ENTRY;
+  info.format = LS_SHADER_FORMAT;
   info.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
   info.num_samplers = 2;
   info.num_uniform_buffers = 1;
@@ -151,8 +161,8 @@ bool MakePsy(SDL_Renderer* r) {
   SDL_SetTextureBlendMode(g_cur, SDL_BLENDMODE_NONE);
   for (SDL_Texture** t : {&g_trail[0], &g_trail[1], &g_out})
     if (!(*t = GlowTexture(r, kPsyW, kPsyH))) return false;
-  g_trail_state = PsyState(r, k_psy_trail_dxil, sizeof(k_psy_trail_dxil), &g_trail_shader);
-  g_mix_state = PsyState(r, k_psy_mix_dxil, sizeof(k_psy_mix_dxil), &g_mix_shader);
+  g_trail_state = PsyState(r, LS_SHADER_BYTES(psy_trail), sizeof(LS_SHADER_BYTES(psy_trail)), &g_trail_shader);
+  g_mix_state = PsyState(r, LS_SHADER_BYTES(psy_mix), sizeof(LS_SHADER_BYTES(psy_mix)), &g_mix_shader);
   return g_trail_state && g_mix_state;
 }
 
@@ -393,7 +403,7 @@ SDL_Renderer* CreateRenderer(SDL_Window* window) {
   SDL_SetPointerProperty(props, SDL_PROP_RENDERER_CREATE_WINDOW_POINTER, window);
   const char* name = SDL_getenv("T2K_RENDERER");  // tests: another renderer (direct3d11, ...)
   SDL_SetStringProperty(props, SDL_PROP_RENDERER_CREATE_NAME_STRING, name ? name : "gpu");
-  SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_CREATE_GPU_SHADERS_DXIL_BOOLEAN, true);
+  SDL_SetBooleanProperty(props, LS_SHADER_PROP, true);
   SDL_Renderer* r = SDL_CreateRendererWithProperties(props);
   SDL_DestroyProperties(props);
   if (!r) {
@@ -407,15 +417,15 @@ SDL_Renderer* CreateRenderer(SDL_Window* window) {
 bool Init(SDL_Renderer* renderer) {
   g_device = SDL_GetGPURendererDevice(renderer);
   if (!g_device) return false;
-  if (!(SDL_GetGPUShaderFormats(g_device) & SDL_GPU_SHADERFORMAT_DXIL)) {
-    LOG("crt: the GPU device takes no DXIL");
+  if (!(SDL_GetGPUShaderFormats(g_device) & LS_SHADER_FORMAT)) {
+    LOG("crt: the GPU device takes none of our shaders");
     return false;
   }
   SDL_GPUShaderCreateInfo info{};
-  info.code = k_crt_dxil;
-  info.code_size = sizeof(k_crt_dxil);
-  info.entrypoint = "main";
-  info.format = SDL_GPU_SHADERFORMAT_DXIL;
+  info.code = LS_SHADER_BYTES(crt);
+  info.code_size = sizeof(LS_SHADER_BYTES(crt));
+  info.entrypoint = LS_SHADER_ENTRY;
+  info.format = LS_SHADER_FORMAT;
   info.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
   info.num_samplers = 1 + (kLevels - 1);
   info.num_uniform_buffers = 1;
@@ -458,10 +468,10 @@ bool Init(SDL_Renderer* renderer) {
                                  : "in 8 bits");
   {
     SDL_GPUShaderCreateInfo si{};
-    si.code = k_scar_dxil;
-    si.code_size = sizeof(k_scar_dxil);
-    si.entrypoint = "main";
-    si.format = SDL_GPU_SHADERFORMAT_DXIL;
+    si.code = LS_SHADER_BYTES(scar);
+    si.code_size = sizeof(LS_SHADER_BYTES(scar));
+    si.entrypoint = LS_SHADER_ENTRY;
+    si.format = LS_SHADER_FORMAT;
     si.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
     si.num_samplers = 1;
     si.num_uniform_buffers = 1;
@@ -471,8 +481,8 @@ bool Init(SDL_Renderer* renderer) {
       g_scar_state = SDL_CreateGPURenderState(renderer, &st);
     }
     if (!g_scar_state) LOG("scar shader: %s", SDL_GetError());
-    si.code = k_m7_dxil;
-    si.code_size = sizeof(k_m7_dxil);
+    si.code = LS_SHADER_BYTES(m7);
+    si.code_size = sizeof(LS_SHADER_BYTES(m7));
     si.num_uniform_buffers = 0;
     if ((g_m7_shader = SDL_CreateGPUShader(g_device, &si))) {
       SDL_GPURenderStateCreateInfo st{};

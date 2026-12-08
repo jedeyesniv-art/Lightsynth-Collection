@@ -1,9 +1,19 @@
 // ls_show.cpp - see ls_show.h.
 #include "ls_show.h"
 
+#ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
 #include <dwmapi.h>
+#else   // the macOS port: the synths' pictures come through shared memory (show_frames), not window capture
+#include <fcntl.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/mman.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char** environ;
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -16,7 +26,14 @@
 #include <thread>
 
 #include "ls_view.h"
+#ifdef _WIN32
 #include "mix_capture.h"
+#else
+#include "show_frames.h"
+#endif
+#ifdef __APPLE__
+#include "mac_camera.h"
+#endif
 #include "show_pad.h"
 
 namespace fs = std::filesystem;
@@ -28,6 +45,7 @@ bool g_available = false;
 
 // ---- the synths' processes and windows ----
 
+#ifdef _WIN32
 HWND FindProcessWindow(DWORD pid) {
   struct Want { DWORD pid; HWND hwnd; } want{pid, nullptr};
   EnumWindows(
@@ -64,6 +82,14 @@ bool IsOffscreen(HWND h) {
 }
 
 HANDLE g_job = nullptr;   // every synth started: closed with the show (or the launcher)
+#else
+// macOS: each synth draws in a borderless window past the screens' right edge (macOS leaves a borderless window
+// where it is put; it still draws there at full rate) and sends its frames through show_frames.
+struct POINT { long x, y; };
+POINT OffscreenPos() { return {20000, 0}; }
+int GetCurrentProcessId() { return int(getpid()); }
+SDL_Renderer* g_ren = nullptr;   // (the readers' textures)
+#endif
 
 // What took time on the launcher's thread since the launcher last asked (TakeNotes: a late frame's log line).
 std::string g_notes;
@@ -79,22 +105,33 @@ void Note(const char* what, uint64_t t0) {
 // One synth: its process (started on a worker thread: CreateProcess took 55 ms), its window, its capture.
 struct Live {
   const Synth* s = nullptr;
+#ifdef _WIN32
   PROCESS_INFORMATION pi{};
+#else
+  pid_t pid = 0;
+  show_frames::Reader src;   // its frames (the block made before it starts)
+  std::string pad_name;
+#endif
   std::thread starter;
   std::atomic<int> started{0};   // 0 starting, 1 running, 2 couldn't start
+#ifdef _WIN32
   HWND window = nullptr;
   double window_age = 0;   // seconds since its window was found
   bool capturing = false;  // the capture was started (once the window was off-screen)
   mixcap::Source src;
+#endif
   double age = 0;
   bool failed = false;
   // the viewer's sticks for a synth that takes them itself (Synth::pad_arg): a shared block, written every frame
+#ifdef _WIN32
   HANDLE pad_map = nullptr;
+#endif
   show_pad::Block* pad = nullptr;
   bool Ready() const { return !failed && src.Texture() && age >= s->warmup; }
   ~Live() {
     if (starter.joinable()) starter.join();
     src.Stop();
+#ifdef _WIN32
     if (pad) UnmapViewOfFile(pad);
     if (pad_map) CloseHandle(pad_map);
     if (pi.hProcess) {
@@ -102,6 +139,21 @@ struct Live {
       CloseHandle(pi.hProcess);
       CloseHandle(pi.hThread);
     }
+#else
+    if (pad) munmap(pad, sizeof(show_pad::Block));
+    if (!pad_name.empty()) shm_unlink(pad_name.c_str());
+    if (pid > 0) {   // asked to quit; reaped on a thread of its own (waiting here froze the mix up to 200 ms)
+      kill(pid, SIGTERM);
+      std::thread([p = pid] {
+        int status = 0;
+        for (int i = 0; i < 200 && waitpid(p, &status, WNOHANG) == 0; ++i) SDL_Delay(10);   // up to 2 s
+        if (waitpid(p, &status, WNOHANG) == 0) {
+          kill(p, SIGKILL);
+          waitpid(p, &status, 0);
+        }
+      }).detach();
+    }
+#endif
   }
 };
 
@@ -126,6 +178,71 @@ std::unique_ptr<Live> Launch(const Synth& s) {
     where += " --neon_preset=" + std::to_string(p);
     std::fprintf(stderr, "show: neon preset %d\n", p);
   }
+#ifndef _WIN32
+  {   // its frames' block, made before it starts (it opens it by name)
+    static int n = 0;
+    const std::string name = show_frames::NameFor(GetCurrentProcessId(), ++n);
+    if (l->src.Create(name)) where += (s.id == "neon" ? " --neon_show_frames=" : " --show-frames=") + name;
+    else std::fprintf(stderr, "show: no frame block for %s\n", s.id.c_str());
+  }
+  if (!s.pad_arg.empty()) {   // its stick block (POSIX shared memory)
+    static int n = 0;
+    const std::string name = "/lsp." + std::to_string(GetCurrentProcessId()) + "." + std::to_string(++n);
+    shm_unlink(name.c_str());
+    if (const int fd = shm_open(name.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600); fd >= 0) {
+      if (ftruncate(fd, sizeof(show_pad::Block)) == 0) {
+        void* m = mmap(nullptr, sizeof(show_pad::Block), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (m != MAP_FAILED) l->pad = static_cast<show_pad::Block*>(m);
+      }
+      close(fd);
+      l->pad_name = name;
+    }
+    if (l->pad) {
+      *l->pad = show_pad::Block{show_pad::kMagic};
+      where += " " + s.pad_arg + name;
+    } else {
+      std::fprintf(stderr, "show: no stick block for %s\n", s.id.c_str());
+    }
+  }
+  l->starter = std::thread([lp, where] {
+    const Synth& s = *lp->s;
+    // a Windows-style command line as words (as the launcher's mac_proc.h SplitArgs: spaces split, quotes group)
+    std::vector<std::string> words{s.exe.string()};
+    {
+      std::string cur;
+      bool quoted = false, any = false;
+      for (char c : s.args + where) {
+        if (c == '"') quoted = !quoted, any = true;
+        else if (c == ' ' && !quoted) {
+          if (any || !cur.empty()) words.push_back(cur);
+          cur.clear(), any = false;
+        } else cur += c;
+      }
+      if (any || !cur.empty()) words.push_back(cur);
+    }
+    std::vector<char*> argv;
+    for (auto& w : words) argv.push_back(w.data());
+    argv.push_back(nullptr);
+    // SDL_MAC_BACKGROUND_APP: a background app, so a synth starting never takes the front (or the screen) from
+    // the launcher; it draws all the same
+    std::vector<std::string> env_s;
+    for (char** e = environ; *e; ++e) env_s.push_back(*e);
+    env_s.push_back("SDL_MAC_BACKGROUND_APP=1");
+    std::vector<char*> envp;
+    for (auto& e : env_s) envp.push_back(e.data());
+    envp.push_back(nullptr);
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_addchdir_np(&fa, s.exe.parent_path().c_str());
+    pid_t pid = 0;
+    const int err = posix_spawn(&pid, s.exe.c_str(), &fa, nullptr, argv.data(), envp.data());
+    posix_spawn_file_actions_destroy(&fa);
+    lp->pid = err == 0 ? pid : 0;
+    lp->started = err == 0 ? 1 : 2;
+  });
+  return l;
+}
+#else
   if (!s.pad_arg.empty()) {   // its stick block, made before it starts (it opens it by name)
     static int n = 0;
     const std::string name = "Local\\LightsynthShowPad_" + std::to_string(GetCurrentProcessId()) + "_" + std::to_string(++n);
@@ -159,6 +276,7 @@ std::unique_ptr<Live> Launch(const Synth& s) {
   });
   return l;
 }
+#endif
 
 uint64_t g_front_until = 0;
 
@@ -173,8 +291,31 @@ void Poll(Live* l, double dt) {
       l->failed = true;
       return;
     }
+#ifdef _WIN32
     std::fprintf(stderr, "show: started %s (pid %lu)\n", l->s->id.c_str(), l->pi.dwProcessId);
+#else
+    std::fprintf(stderr, "show: started %s (pid %d)\n", l->s->id.c_str(), int(l->pid));
+#endif
   }
+#ifndef _WIN32
+  int status = 0;
+  if (waitpid(l->pid, &status, WNOHANG) == l->pid) {
+    std::fprintf(stderr, "show: %s ended by itself at %.1f s\n", l->s->id.c_str(), l->age);
+    l->pid = 0;
+    l->failed = true;
+    return;
+  }
+  const uint64_t t0 = Ms0();
+  if (l->src.Update(g_ren) && l->src.Frames() == 1)
+    std::fprintf(stderr, "show: %s's first frame at %.1f s (%dx%d)\n", l->s->id.c_str(), l->age, l->src.Width(),
+                 l->src.Height());
+  Note("frames update", t0);
+  if (!l->src.Texture() && l->age > 30) {
+    std::fprintf(stderr, "show: %s sent no frames in 30 s\n", l->s->id.c_str());
+    l->failed = true;
+  }
+}
+#else
   if (WaitForSingleObject(l->pi.hProcess, 0) == WAIT_OBJECT_0) {
     std::fprintf(stderr, "show: %s ended by itself at %.1f s\n", l->s->id.c_str(), l->age);
     l->failed = true;
@@ -232,6 +373,7 @@ void Poll(Live* l, double dt) {
   l->src.Update();
   Note("capture update", t0);
 }
+#endif
 
 // ---- the music's moments (as performer.cpp: sections from the absolute loudness) ----
 
@@ -360,7 +502,9 @@ const char* TrName(Tr t) {
 void TakeNext(Tr tr, double len, const char* why) {
   g_old = std::move(g_air);
   g_air = std::move(g_next);
+#ifdef _WIN32
   if (g_air->pi.hProcess) SetPriorityClass(g_air->pi.hProcess, NORMAL_PRIORITY_CLASS);   // (warmed up below normal)
+#endif
   g_tr = tr;
   g_tr_t = 0;
   g_tr_len = len;
@@ -474,7 +618,12 @@ void DrawLayer(SDL_Renderer* ren, Live* l, int w, int h, float k, const SDL_Blen
 }  // namespace
 
 bool Init(SDL_Renderer* ren) {
+#ifdef _WIN32
   g_available = mixcap::Init(ren);
+#else
+  g_ren = ren;   // (any renderer: the frames are plain textures)
+  g_available = ren != nullptr;
+#endif
   return g_available;
 }
 
@@ -497,12 +646,14 @@ void Begin(const std::vector<Synth>& pool, const Options& o) {
   g_time = g_on = g_wait = 0;
   g_tr = Tr::kNone;
   g_caption_t = -1;
+#ifdef _WIN32
   g_job = CreateJobObjectW(nullptr, nullptr);
   if (g_job) {
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim{};
     lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(g_job, JobObjectExtendedLimitInformation, &lim, sizeof lim);
   }
+#endif
   g_forced = Tr::kNone, g_forced_wipe = -1;
   if (!o.only.empty()) {   // (tests)
     const std::string kind = o.only.substr(0, o.only.find(':'));
@@ -531,9 +682,14 @@ void End() {
   g_old.reset();
   g_air.reset();
   g_next.reset();
+#ifdef _WIN32
   if (g_job) CloseHandle(g_job);
   g_job = nullptr;
+#endif
   g_running = false;
+#ifdef __APPLE__
+  mac_camera::Stop();
+#endif
   std::fprintf(stderr, "show: ends at %.1f s\n", g_time);
 }
 
@@ -821,6 +977,33 @@ void Compose(SDL_Renderer* ren, SDL_Texture* src, int w, int h, const Fx& e) {
   SDL_SetTextureColorModFloat(src, 1, 1, 1);
 }
 
+#ifdef __APPLE__
+// Lightsynth Camera (mac_camera.h): while a video call shows it, the mix (without the viewer's effects, captions or
+// notes) at 1280 x 720, 30 a second, read back and handed over. Called with the screen as the target.
+SDL_Texture* g_cam = nullptr;
+uint64_t g_cam_next_ns = 0;
+void CameraFrame(SDL_Renderer* ren) {
+  const uint64_t now = SDL_GetTicksNS();
+  if (now < g_cam_next_ns || !Target(ren, g_cam, 1280, 720)) return;
+  g_cam_next_ns = std::max(g_cam_next_ns + 33333333ull, now);
+  if (g_cam_next_ns > now + 33333333ull) g_cam_next_ns = now + 33333333ull;
+  SDL_SetRenderTarget(ren, g_cam);
+  SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+  SDL_RenderClear(ren);
+  if (g_air) DrawMix(ren, 1280, 720);
+  SDL_Surface* s = SDL_RenderReadPixels(ren, nullptr);
+  SDL_SetRenderTarget(ren, nullptr);
+  if (!s) return;
+  if (s->format != SDL_PIXELFORMAT_ARGB8888) {
+    SDL_Surface* c = SDL_ConvertSurface(s, SDL_PIXELFORMAT_ARGB8888);
+    SDL_DestroySurface(s);
+    if (!(s = c)) return;
+  }
+  mac_camera::Background(s->pixels, s->w, s->h, s->pitch);
+  SDL_DestroySurface(s);
+}
+#endif
+
 }  // namespace
 
 void Draw(SDL_Renderer* ren) {
@@ -878,6 +1061,9 @@ void Draw(SDL_Renderer* ren) {
     SDL_RenderClear(ren);
     Compose(ren, src, w, h, e);
   }
+#ifdef __APPLE__
+  if (mac_camera::Watched()) CameraFrame(ren);
+#endif
   if (g_opt.captions && g_caption_t >= 0) {   // from 1 s to 7 s after it came on
     const float t = float(g_caption_t);
     const float a = std::clamp((t - 1.f) / 0.6f, 0.f, 1.f) * std::clamp((7.f - t) / 0.8f, 0.f, 1.f);
@@ -892,7 +1078,11 @@ void Draw(SDL_Renderer* ren) {
   if (g_freeze) lsview::DrawShowMark(ren, "EFFECTS FROZEN - X TO LET GO", row++, beat);
   if (g_silent_for > 4) {
     const float a = std::min(1.f, (g_silent_for - 4) / 1.f);
+#ifdef __APPLE__
+    lsview::DrawShowNote(ren, "PLAY SOME MUSIC ON THE MAC - THE SHOW FOLLOWS IT", a);
+#else
     lsview::DrawShowNote(ren, "PLAY SOME MUSIC ON THE PC - THE SHOW FOLLOWS IT", a);
+#endif
   } else if (g_hint_t >= 0) {   // the controls, once, under the first synth's caption
     const float t = float(g_hint_t);
     const float a = std::clamp((t - 2.f) / 0.8f, 0.f, 1.f) * std::clamp((11.f - t) / 1.f, 0.f, 1.f);

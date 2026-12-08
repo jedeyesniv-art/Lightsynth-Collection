@@ -1,7 +1,13 @@
 cmake_minimum_required(VERSION 3.24)
 # Trip-A-Tron for the Lightsynth Collection: our fork of Llamatron (branch lightsynth-menu,
 # d299abc, copied 2026-11-23). Independent from here on: nothing is built from or sent back to Llamatron.
-project(TripATron VERSION 3.0.1 LANGUAGES C CXX RC)
+project(TripATron VERSION 3.0.1 LANGUAGES C CXX)
+if(WIN32)
+  enable_language(RC)
+endif()
+if(APPLE)
+  enable_language(OBJCXX)   # (src/mac_audio.mm)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -52,9 +58,12 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
   target_compile_options(musashi PRIVATE -w)
 endif()
 
-configure_file(res/tripatron.rc.in ${CMAKE_BINARY_DIR}/tripatron.rc @ONLY)
+if(WIN32)   # (icon + version: Windows only; the macOS port builds without)
+  configure_file(res/tripatron.rc.in ${CMAKE_BINARY_DIR}/tripatron.rc @ONLY)
+  set(TRIP_RC ${CMAKE_BINARY_DIR}/tripatron.rc)
+endif()
 add_executable(tripatron WIN32
-  ${CMAKE_BINARY_DIR}/tripatron.rc
+  ${TRIP_RC}
   src/main.cpp
   src/machine.cpp
   src/cpu_musashi.cpp
@@ -79,6 +88,12 @@ add_executable(tripatron WIN32
   src/log.cpp
   src/crash.cpp)
 target_link_libraries(tripatron PRIVATE SDL3::SDL3-static musashi)
+if(APPLE)   # the macOS port's ears: the collection's Core Audio system audio tap (../src/mac_audio.mm)
+  target_sources(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/../src/mac_audio.mm ${CMAKE_SOURCE_DIR}/../src/show_frames.cpp)   # (+ the Lightshow's frames)
+  set_source_files_properties(${CMAKE_SOURCE_DIR}/../src/mac_audio.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_include_directories(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/../src)
+  target_link_libraries(tripatron PRIVATE "-framework CoreAudio" "-framework Foundation")
+endif()
 # miniaudio 0.11.21 (public domain / MIT-0), as in our Neon port: loopback capture of the PC's sound.
 target_include_directories(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/third_party/miniaudio)
 set_source_files_properties(src/miniaudio_impl.cpp PROPERTIES COMPILE_OPTIONS "-w")

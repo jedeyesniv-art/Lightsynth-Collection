@@ -24,7 +24,11 @@ const char kDefaults[] =
     "fullscreen = 1\n"
     "\n"
     "# Graphics API: d3d12 or vulkan (one may run better on a given graphics card). Neon restarts.\n"
+#ifdef __APPLE__
+    "gpu = vulkan\n";   // (the macOS port: Vulkan through MoltenVK is all there is)
+#else
     "gpu = d3d12\n";
+#endif
 
 std::mutex g_mutex;
 std::filesystem::path g_path;
