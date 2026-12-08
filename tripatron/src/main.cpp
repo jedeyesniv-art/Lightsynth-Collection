@@ -7,8 +7,10 @@
 // Back (pad) opens the settings (the collection's menu); the F-keys are Trip-A-Tron's own.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>  // (the Lightshow: our window as a tool window)
+#endif
 
 #include <algorithm>
 #include <climits>
@@ -22,6 +24,10 @@
 #include <string>
 #include <vector>
 
+#ifndef _WIN32
+#include "show_frames.h"   // (the macOS Lightshow: our frames to the launcher)
+#endif
+#include "platform.h"
 #include "cpu.h"
 #include "crash.h"
 #include "crt.h"
@@ -170,6 +176,9 @@ Options ParseArgs(int argc, char** argv) {
     else if (Arg(a, "showcase-pos", &v)) std::sscanf(v.c_str(), "%d,%d", &o.show_x, &o.show_y);
     else if (Arg(a, "showcase-fit", &v)) o.show_fill = v != "whole";
     else if (Arg(a, "show-pad", &v)) show_pad::Open(v);   // the Lightshow's viewer (show_pad.h)
+#ifndef _WIN32
+    else if (Arg(a, "show-frames", &v)) show_frames::Open(v);
+#endif
     else if (Arg(a, "program", &v)) {}         // (always TRIP.PRG; the launcher still passes it)
     else if (Arg(a, "aspect", &v)) o.pal_aspect = v != "square";
     else if (Arg(a, "window-size", &v)) std::sscanf(v.c_str(), "%dx%d", &o.window_w, &o.window_h);
@@ -735,6 +744,9 @@ void RunTrip(Context& c, const std::string& program_name) {
       }
       auto rshot = opt.rshots.find(frame);
       if (rshot != opt.rshots.end() && !menu::IsOpen()) SaveRenderShot(renderer, rshot->second);
+#ifndef _WIN32
+      show_frames::Publish(renderer);   // (the macOS Lightshow: none without --show-frames)
+#endif
       SDL_RenderPresent(renderer);
       uint64_t now = SDL_GetTicksNS();
       if (last_present) worst_gap = std::max(worst_gap, now - last_present);
@@ -859,13 +871,15 @@ int main(int argc, char** argv) {
     c.window = SDL_CreateWindow("Trip-A-Tron", opt.window_w > 0 ? opt.window_w : st::kScreenW * 4,
                                 opt.window_h > 0 ? opt.window_h : st::kScreenH * 4,
                                 SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
-                                    (opt.show_x != INT_MIN ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE : 0));
+                                    (opt.show_x != INT_MIN ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE | LS_SHOWCASE_WINDOW_EXTRA : 0));
     if (c.window && opt.show_x != INT_MIN) {   // the Lightshow: off-screen from the start (the launcher never moves it)
       // a tool window (no taskbar button), set while hidden, in our own process - not SDL's UTILITY flag: that makes
       // an owned window (a hidden parent), which the launcher's search for our window passes over
+#ifdef _WIN32
       if (HWND h = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(c.window),
                                                            SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)))
         SetWindowLongPtrW(h, GWL_EXSTYLE, (GetWindowLongPtrW(h, GWL_EXSTYLE) | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
+#endif
       SDL_SetWindowPosition(c.window, opt.show_x, opt.show_y);
       SDL_ShowWindow(c.window);
     }

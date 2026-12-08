@@ -8,7 +8,11 @@
 #include <cmath>
 #include <complex>
 #include <cstdio>
+#if defined(__aarch64__) || defined(_M_ARM64)
+#include "sse2neon.h"   // (the macOS port on Apple silicon: SSE2 as NEON; third_party/sse2neon, MIT)
+#else
 #include <emmintrin.h>
+#endif
 #include <cstdlib>
 #include <cstring>
 

@@ -10,6 +10,10 @@
 
 #include "miniaudio.h"
 
+#ifdef __APPLE__
+#include "mac_audio.h"   // (the collection's src/: the macOS port's system audio tap)
+#endif
+
 #include <rex/cvar.h>
 #include <rex/logging.h>
 
@@ -75,7 +79,25 @@ void CaptureCallback(ma_device*, void*, const void* input, ma_uint32 frames) {
     PushFrames(static_cast<const float*>(input), frames, 2);
 }
 
+#ifdef __APPLE__
+void TapSink(const float* frames, uint32_t count) { PushFrames(frames, count, 2); }
+#endif
+
 bool StartLoopback() {
+#ifdef __APPLE__
+  // macOS (the port): what the Mac plays, through the collection's Core Audio process tap (needs the user's
+  // "System Audio Recording" permission; refused, it hears silence)
+  uint32_t rate = 0;
+  std::string why;
+  if (!mac_audio::StartTap(TapSink, &rate, &why)) {
+    REXLOG_ERROR("neon audio: system audio tap unavailable: {}", why);
+    return false;
+  }
+  g_sample_rate = rate;
+  REXLOG_INFO("neon audio: listening to the Mac's output (system audio tap, {} Hz)", rate);
+  SetNowPlaying("whatever the Mac is playing");
+  return true;
+#else
   ma_device_config config = ma_device_config_init(ma_device_type_loopback);
   config.capture.format = ma_format_f32;
   config.capture.channels = 2;
@@ -96,6 +118,7 @@ bool StartLoopback() {
   REXLOG_INFO("neon audio: listening to the PC's output ({}, {} Hz)", g_device.capture.name, g_device.sampleRate);
   SetNowPlaying("whatever the PC is playing");
   return true;
+#endif
 }
 
 // ---- File playback ----------------------------------------------------------------------------------------
@@ -152,7 +175,13 @@ bool OpenTrack(size_t index) {
   const auto& path = g_playlist[index];
   auto* decoder = new ma_decoder;
   const ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 2, PlaybackRate);
-  if (ma_decoder_init_file_w(path.wstring().c_str(), &config, decoder) != MA_SUCCESS) {
+  if (
+#ifdef _WIN32
+      ma_decoder_init_file_w(path.wstring().c_str(), &config, decoder)
+#else
+      ma_decoder_init_file(path.c_str(), &config, decoder)
+#endif
+       != MA_SUCCESS) {
     delete decoder;
     REXLOG_WARN("neon audio: can't decode {}", Utf8(path));
     return false;
@@ -386,6 +415,9 @@ bool PlayFiles(const std::vector<std::filesystem::path>& sources) {
     return false;
   }
   if (g_mode != Mode::Files) {
+#ifdef __APPLE__
+    mac_audio::Stop();   // (the system audio tap, if it was on)
+#endif
     if (g_device_started) {  // loopback capture
       ma_device_uninit(&g_device);
       g_device_started = false;

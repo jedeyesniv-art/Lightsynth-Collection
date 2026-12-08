@@ -1,5 +1,22 @@
 cmake_minimum_required(VERSION 3.24)
-project(LightsynthCollection VERSION 0.1.0 LANGUAGES C CXX RC)
+project(LightsynthCollection VERSION 0.1.0 LANGUAGES C CXX)
+if(WIN32)
+  enable_language(RC)
+endif()
+if(APPLE)
+  enable_language(OBJCXX)   # (src/mac_audio.mm)
+endif()
+# Windows resource files (icon + version): Windows only (the macOS port builds without them).
+function(ls_rc out name)
+  if(WIN32)
+    set(${out} res/${name}.rc PARENT_SCOPE)
+  else()
+    set(${out} "" PARENT_SCOPE)
+  endif()
+endfunction()
+foreach(n vlm psychedelia colourspace lightsynth vlm2)
+  ls_rc(RC_${n} ${n})
+endforeach()
 
 # The Lightsynth Collection: Jeff Minter's light synths on PC (PLAN.md). Shared code (menu, CRT looks, settings,
 # controls, volume, music) comes from the Tempest Collection and Llamasoft on the ST (music.cpp).
@@ -29,13 +46,19 @@ endif()
 
 # Shared by every program of the collection.
 add_library(lscommon STATIC src/settings.cpp src/volume.cpp src/runlog.cpp src/menu.cpp src/pixfont.cpp
-            src/controls.cpp src/crt.cpp src/crt_menu.cpp src/music.cpp src/miniaudio_impl.cpp src/show_pad.cpp)
+            src/controls.cpp src/crt.cpp src/crt_menu.cpp src/music.cpp src/miniaudio_impl.cpp
+            src/show_pad.cpp $<$<NOT:$<BOOL:${WIN32}>>:src/show_frames.cpp>)
 target_include_directories(lscommon PUBLIC src third_party/miniaudio)
 target_link_libraries(lscommon PUBLIC SDL3::SDL3-static)
+if(APPLE)   # the macOS port's ears: a Core Audio system audio tap (src/mac_audio.mm)
+  target_sources(lscommon PRIVATE src/mac_audio.mm)
+  set_source_files_properties(src/mac_audio.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(lscommon PUBLIC "-framework CoreAudio" "-framework Foundation")
+endif()
 target_compile_definitions(lscommon PUBLIC _CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
 
 # Virtual Light Machine (Jaguar CD, 1995).
-add_executable(vlm WIN32 src/vlm_main.cpp src/vlm_menu.cpp src/vlm_cart.cpp src/vlm_fx.cpp src/host.cpp res/vlm.rc)
+add_executable(vlm WIN32 src/vlm_main.cpp src/vlm_menu.cpp src/vlm_cart.cpp src/vlm_fx.cpp src/host.cpp ${RC_vlm})
 target_link_libraries(vlm PRIVATE vj_core lscommon)
 if(WIN32)
   target_link_libraries(vlm PRIVATE ws2_32 iphlpapi winmm)
@@ -47,43 +70,63 @@ endif()
 add_library(synth8 OBJECT src/synth8_main.cpp src/synth8_play.cpp src/flash_guard.cpp src/synth8_hud.cpp src/performer.cpp src/motion.cpp src/lr_host.cpp)
 target_link_libraries(synth8 PRIVATE lscommon)
 foreach(t psychedelia colourspace)
-  add_executable(${t} WIN32 $<TARGET_OBJECTS:synth8> res/${t}.rc)
-  target_link_libraries(${t} PRIVATE lscommon opengl32)
+  add_executable(${t} WIN32 $<TARGET_OBJECTS:synth8> ${RC_${t}})
+  target_link_libraries(${t} PRIVATE lscommon)
   if(WIN32)
-    target_link_libraries(${t} PRIVATE winmm)
+    target_link_libraries(${t} PRIVATE opengl32 winmm)
   endif()
 endforeach()
 # The launcher: lightsynth.exe (src/ls_launcher.cpp), the collection's front, starts the programs as processes.
-add_executable(lightsynth WIN32 src/ls_launcher.cpp src/ls_view.cpp src/ls_show.cpp src/mix_capture.cpp src/steam_shortcut.cpp res/lightsynth.rc)
-target_link_libraries(lightsynth PRIVATE lscommon d3d11 dxgi dwmapi windowsapp)
+if(WIN32)
+  add_executable(lightsynth WIN32 src/ls_launcher.cpp src/ls_view.cpp src/ls_show.cpp src/mix_capture.cpp src/steam_shortcut.cpp res/lightsynth.rc)
+  target_link_libraries(lightsynth PRIVATE lscommon d3d11 dxgi dwmapi windowsapp)
+else()
+  # macOS: the Lightshow's pictures through shared memory (show_frames, in lscommon) instead of window capture
+  add_executable(lightsynth src/ls_launcher.cpp src/ls_view.cpp src/ls_show.cpp src/steam_shortcut.cpp)
+  target_link_libraries(lightsynth PRIVATE lscommon)
+endif()
 
 # Lightshow experiment (2026-11-22): mixtest.exe captures two synths' windows (Windows.Graphics.Capture) and mixes them.
-add_executable(mixtest WIN32 src/mix_test.cpp src/mix_capture.cpp)
-target_link_libraries(mixtest PRIVATE lscommon d3d11 dxgi dwmapi windowsapp)
+if(WIN32)
+  add_executable(mixtest WIN32 src/mix_test.cpp src/mix_capture.cpp)
+  target_link_libraries(mixtest PRIVATE lscommon d3d11 dxgi dwmapi windowsapp)
+endif()
 
 # VLM-2 (Nuon) reference recorder: runs the user's VLM-2 runner headless in build_nuance\nuance_libretro.dll
 # (tools\build_nuance.bat) and saves the frames VLM-2 finishes (tools/vlm2rec.cpp).
-add_executable(vlm2rec tools/vlm2rec.cpp src/miniaudio_impl.cpp)
-target_include_directories(vlm2rec PRIVATE third_party/miniaudio)
+if(WIN32)
+  add_executable(vlm2rec tools/vlm2rec.cpp src/miniaudio_impl.cpp)
+  target_include_directories(vlm2rec PRIVATE third_party/miniaudio)
+endif()
 
 # The native VLM-2 (in progress): the user's N501 firmware -> the effect bank, its programs, its renderer.
 # miniz (vendored with Virtual Jaguar's libchdr) with its zip reader for nuon.zip.
 add_library(vlm2core STATIC src/vlm2_firmware.cpp src/vlm2_bank.cpp src/vlm2_state.cpp src/vlm2_render.cpp src/vlm2_control.cpp src/vlm2_feed.cpp src/vlm2_kernel.cpp src/vlm2_engine.cpp src/vlm2_hd.cpp src/vlm2_gpu.cpp
             third_party/virtualjaguar/deps/libchdr/deps/miniz-3.1.1/miniz.c)
 target_include_directories(vlm2core PUBLIC src third_party/virtualjaguar/deps/libchdr/deps/miniz-3.1.1)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+  target_include_directories(vlm2core PRIVATE third_party/sse2neon)   # (vlm2_hd.cpp's SSE2 on ARM)
+endif()
 target_compile_definitions(vlm2core PRIVATE MINIZ_NO_TIME)
 target_link_libraries(vlm2core PUBLIC SDL3::SDL3-static)  # vlm2_gpu: the HD replay on SDL's GPU API
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
   set_source_files_properties(third_party/virtualjaguar/deps/libchdr/deps/miniz-3.1.1/miniz.c PROPERTIES COMPILE_OPTIONS -w)
 endif()
-add_executable(vlm2test tools/vlm2test.cpp src/miniaudio_impl.cpp)
-target_include_directories(vlm2test PRIVATE third_party/miniaudio)
-target_link_libraries(vlm2test PRIVATE vlm2core)
+if(WIN32)   # (a Windows test tool)
+  add_executable(vlm2test tools/vlm2test.cpp src/miniaudio_impl.cpp)
+  target_include_directories(vlm2test PRIVATE third_party/miniaudio)
+  target_link_libraries(vlm2test PRIVATE vlm2core)
+endif()
 # vlm2.exe: VLM-2 native on the PC's music (the player supplies the N501 firmware).
-add_executable(vlm2 WIN32 src/vlm2_main.cpp src/vlm2_menu.cpp res/vlm2.rc)
+add_executable(vlm2 WIN32 src/vlm2_main.cpp src/vlm2_menu.cpp ${RC_vlm2})
 target_link_libraries(vlm2 PRIVATE vlm2core lscommon)
 
+if(WIN32)
+  set(LS_CORE_EXT .dll)
+else()
+  set(LS_CORE_EXT .dylib)   # (tools/build_cores.sh: platform=osx)
+endif()
 add_custom_target(synth8_cores ALL
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/third_party/vice-libretro/vice_x64_libretro.dll"
-          "${CMAKE_SOURCE_DIR}/third_party/libretro-atari800/atari800_libretro.dll" "${CMAKE_BINARY_DIR}"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/third_party/vice-libretro/vice_x64_libretro${LS_CORE_EXT}"
+          "${CMAKE_SOURCE_DIR}/third_party/libretro-atari800/atari800_libretro${LS_CORE_EXT}" "${CMAKE_BINARY_DIR}"
   DEPENDS psychedelia)

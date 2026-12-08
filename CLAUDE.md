@@ -44,6 +44,78 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
     installed ReXGlue SDK in neon\third_party\rexglue-sdk\win-amd64, not in git). Generated C++ (neon\generated\
     default / trimmed, made from dash.xex) and neon\out are git-ignored. Full build ~10 min. Notes: neon\CLAUDE.md.
 
+## macOS port (branch mac-port; phases 1-6 of 6)
+- tools/build_mac.sh: fetches third_party (SDL 3.4.16, miniaudio, sse2neon, the two cores, Musashi), patches the
+  cores' old zlib (fdopen vs the current SDK), builds the cores as .dylib, then build/ and tripatron/build/.
+- Runs: the launcher (build/lightsynth), Psychedelia, Colourspace, the VLM, Trip-A-Tron (headless + windowed checked
+  2026-12-07); VLM-2 builds (vlm2_hd.cpp's SSE2 through sse2neon on ARM), untested without firmware.
+- Music (phase 2, 2026-12-07): src/mac_audio.mm = a Core Audio process tap (macOS 14.2+; everything playing except
+  this process) through a private aggregate device; music.cpp (both copies) StartLoopback uses it on __APPLE__, else
+  a capture device - BlackHole / Loopback / Soundflower if there, or LIGHTSYNTH_AUDIO_INPUT=<part of a name>
+  (=tap: the tap only). macOS hands silence to a program without "System Audio Recording" permission, and asks
+  only for an app bundle with NSAudioCaptureUsageDescription: tools/make_mac_app.sh -> build/Lightsynth
+  Collection.app (a wrapper that execs build/lightsynth); programs the launcher starts inherit it. Bare binaries
+  from a shell hear nothing. MAC_AUDIO_DEBUG=1 logs the peak level about once a second. Test from a shell:
+  open -n --env MAC_AUDIO_DEBUG=1 --stderr <file> "build/Lightsynth Collection.app" --args --autostart=3
+  (the child's log: build/userdata/logs/<id>.log). Verified: launcher and vlm (autostarted) hear music, peaks ~0.5.
+- Shaders (phase 3, 2026-12-07): tools/build_shaders_msl.py (brew install glslang spirv-cross; SDL_shadercross's
+  route: HLSL -> SPIR-V -> MSL) writes shaders/<name>.msl.h beside each .dxil.h, committed; rerun it after changing
+  any .hlsl (src/shaders and tripatron/src/shaders). Bindings as SDL_gpu.h's MSL rules: fragment t/s/b[n] = texture /
+  sampler / buffer(n); compute storage buffers shifted per HLSL space (glslang --shift-ssbo-binding per set) so
+  they follow the uniform buffer. Entry point main0. Every shader starts with "#pragma METAL fp math_mode(safe)" +
+  "contract(off)": SDL compiles MSL source with fast math on, and VLM-2's replay must round as the CPU's (Windows
+  builds them -Gis). (A .metallib would need Xcode's Metal Toolchain: xcodebuild -downloadComponent MetalToolchain.)
+  src/shader_code.h (+ tripatron copy): LS_SHADER_BYTES(name) / LS_SHADER_FORMAT / LS_SHADER_ENTRY / LS_SHADER_PROP
+  pick DXIL or MSL. Verified: CRT++ in Psychedelia, the VLM and Trip-A-Tron (renderer gpu, "crt shader ready");
+  VLM-2's two compute pipelines create on Metal (a standalone test) - its pictures untested without firmware, and
+  the CPU / GPU match (vlm2test --gpu, Windows-only) not checked on Metal.
+- Neon (phase 4, 2026-12-07): tools/build_neon_mac.sh = the ReXGlue SDK at bd833a2a + patches 0001-0011 (as on
+  Windows) built with its mac-arm64 preset (Vulkan through MoltenVK; no D3D12) into neon/third_party/rexglue-sdk/
+  mac-arm64, then the WHOLE dashboard (codegen from Private/Neon/dash.xex) -> neon/out/build/mac-arm64-release/neon;
+  the launcher looks there (Progs() dev path, __APPLE__). The trimmed build is Windows-only (trim_trace.cpp patches
+  x86 trampolines: #error on macOS). Neon's sources: _WIN32 guards with macOS parts - the system audio tap
+  (../src/mac_audio.mm) for "listen", CommonCrypto SHA-256 + /usr/bin/tar for --neon_install, CoreGraphics for the
+  display size (render scale), the menu's pad / keys through SDL, Restart = execv (same pid: the launcher keeps
+  following it), SDL message boxes; no profiler, file picker (drop files on the window), Lightshow window tricks.
+  neon_settings::kDefaultGpu = vulkan on macOS (the settings file's default too). The codegen rewrites
+  neon_manifest.toml / generated/rexglue.cmake sdk_version to 0.10.1 (the patched SDK's git describe): don't
+  commit that. Verified: 60 fps at 2x (2560x1440, M4 Pro), 100 presets, 0 errors; from the app it hears the tap.
+  Picture not seen by me (no screen capture permission here).
+- App (phase 5, 2026-12-08): tools/package_mac.sh [--public] -> dist/mac/Lightsynth Collection.app (bundle id
+  io.github.lightsynth-collection, icon from res/icons/lightsynth.png, ad-hoc signed; ~100 MB). Contents/Resources/
+  package/ = the Windows package's layout (launcher, art, manuals, licenses, README, Psychedelia/ Colourspace/
+  Virtual Light Machine/ VLM-2/ Trip-A-Tron/ Neon/ with game/ each; local: + Private's dash.xex / nuon.zip,
+  --public: neither). The programs write next to themselves, which a signed bundle can't take, so
+  Contents/MacOS/lightsynth-start (a script) ditto's the package to ~/Library/Application Support/Lightsynth
+  Collection/ when .package-stamp differs (merged: userdata/ and dropped files stay) and execs the launcher there -
+  the same process, so the app's System Audio Recording permission covers all the synths. A new bundle id / each
+  rebuild's new ad-hoc signature may ask for that permission again; while its prompt is open, creating the tap's
+  IOProc blocks (coreaudiod), so mac_audio.mm does that on its own thread. Verified 2026-12-08: all five
+  (psy csp trip vlm neon) start from the packaged app, hear the tap, CRT++ on GPU; Trip-A-Tron's first-run install
+  lands in Application Support. (Trip-A-Tron's music reaction is off until Start / F12, as on Windows.) Another
+  Mac would need a Developer ID + notarisation for a download to open.
+- Lightshow (phase 6, 2026-12-08): no window capture (ScreenCaptureKit would need Screen Recording permission and
+  shows the recording indicator). Instead src/show_frames.* (POSIX shared memory, two slots of up to 2560 x 1600
+  BGRA/RGBA, a seq counter): ls_show.cpp's Launch makes /lsf.<launcher pid>.<n> (and the stick block /lsp...)
+  before posix_spawn'ing the synth with --show-frames=<name> (Neon --neon_show_frames) and
+  SDL_MAC_BACKGROUND_APP=1 (never takes the front); each synth calls show_frames::Publish(ren) right before its
+  SDL_RenderPresent (SDL_RenderReadPixels, logical presentation off around it - Trip-A-Tron), Neon its presenter's
+  CaptureGuestOutput after each D3D Present (neon_app::ShowFrame; RGBX forced opaque). The reader updates a
+  streaming texture in Poll; the director, mixing and viewer are unchanged. Showcase windows are borderless on
+  macOS (platform.h LS_SHOWCASE_WINDOW_EXTRA): macOS pulls a titled window back on-screen (x 20000 -> 232,33), a
+  borderless one stays at 20000 and still draws ~56-60 fps there. Neon's window: made borderless + moved in
+  OnCreateDialogs (SDL_GetWindows: its only window). A synth that leaves gets SIGTERM and is reaped on its own
+  thread (waiting on the main thread froze the mix up to 200 ms). Neon in the show renders at 1x on macOS
+  (show_neon_res default "1": reading 2560 x 1440 back every frame cost 60 -> 42 fps). Show pad: show_pad.cpp
+  (all three copies) opens the POSIX block. No priorities on macOS (a raised nice can't be lowered back). Verified
+  2026-12-08 from build/ with --music: all five on air in turn, transitions, captions ("ON THE MAC"), no late
+  frames, every synth gone at the end. Not yet seen: a long show from the app on live music.
+- Not yet: Add to Steam, Neon's restart-follow (NewestProcess), the trimmed Neon.
+- Windows code stays as it was, behind #ifdef _WIN32. src/platform.h (LS_CORE_EXT / LS_EXE_EXT); src/mac_proc.h =
+  the launcher's few Win32 process calls (CreateProcess / WaitForSingleObject / exit codes) as posix_spawn /
+  waitpid under the same names; ls_launcher NativeName() turns Progs()' "..\\x\\y.exe" into "../x/y".
+- Trip-A-Tron's --wav=<file> WRITES its audio there (use --music= to play a file in).
+
 ## Launcher (lightsynth.exe -> LightsynthCollection.exe)
 - src/ls_launcher.cpp (process / focus handling from the Tempest Collection's launcher) + src/ls_view.cpp (3:4 cover
   panels, pixel font, warp). Entries in date order: psy, csp (next to the launcher, --from-launcher), trip

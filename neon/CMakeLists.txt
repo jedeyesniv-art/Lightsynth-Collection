@@ -3,7 +3,12 @@
 # SDK boilerplate lives in generated/rexglue.cmake.
 
 cmake_minimum_required(VERSION 3.25)
-project(neon VERSION 0.1.0 LANGUAGES CXX RC)
+project(neon VERSION 0.1.0 LANGUAGES C CXX)
+if(WIN32)
+  enable_language(RC)
+elseif(APPLE)
+  enable_language(OBJCXX)   # (the collection's src/mac_audio.mm: the system audio tap)
+endif()
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -38,8 +43,13 @@ set(NEON_SOURCES
     src/show_pad.cpp
     src/trim_trace.cpp
     src/neon_core.cpp
-    res/neon.rc
 )
+if(WIN32)
+    list(APPEND NEON_SOURCES res/neon.rc)
+elseif(APPLE)   # the macOS port: the collection's Core Audio system audio tap
+    list(APPEND NEON_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../src/mac_audio.mm ${CMAKE_CURRENT_SOURCE_DIR}/../src/show_frames.cpp)   # (+ the Lightshow's frames)
+    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/../src/mac_audio.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+endif()
 
 if(WIN32)
     add_executable(neon WIN32 ${NEON_SOURCES})
@@ -52,7 +62,12 @@ if(NEON_TRIMMED)
     target_compile_definitions(neon PRIVATE NEON_TRIMMED=1)  # src/trim_trace.cpp: the left-out functions' stop
 endif()
 target_compile_definitions(neon PRIVATE NEON_VERSION="${PROJECT_VERSION}")
-target_link_libraries(neon PRIVATE bcrypt ole32 dwmapi)  # SHA-256 check of dash.xex (main.cpp); COM for the file picker; the Lightshow's cloak
+if(WIN32)
+    target_link_libraries(neon PRIVATE bcrypt ole32 dwmapi)  # SHA-256 check of dash.xex (main.cpp); COM for the file picker; the Lightshow's cloak
+elseif(APPLE)
+    target_include_directories(neon PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)   # mac_audio.h
+    target_link_libraries(neon PRIVATE "-framework CoreAudio" "-framework Foundation" "-framework CoreGraphics")
+endif()
 
 # miniaudio 0.11.21 (public domain / MIT-0) + its bundled stb_vorbis: music file playback and loopback capture.
 target_include_directories(neon PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniaudio)
@@ -63,6 +78,15 @@ set_source_files_properties(src/miniaudio_impl.cpp PROPERTIES COMPILE_OPTIONS "-
 # Same CPU level and FP settings as the Pac-Man / Galaga ports: x86-64-v3 for MOVBE/BMI2/FMA, and no
 # compiler-fused multiply-adds so floating-point results match the Xbox.
 set(NEON_CPU_LEVEL "x86-64-v3" CACHE STRING "-march level for the recompiled dashboard code")
+if(APPLE)
+    # the recompiled code is built into neon itself here: no fused multiply-adds there either (ARM's clang fuses
+    # by default), so float results stay the Xbox's
+    target_compile_options(neon PRIVATE -ffp-contract=off)
+endif()
 if(TARGET neon_recomp)
-    target_compile_options(neon_recomp PRIVATE -march=${NEON_CPU_LEVEL} -ffp-contract=off)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64" OR CMAKE_OSX_ARCHITECTURES MATCHES "arm64")
+        target_compile_options(neon_recomp PRIVATE -ffp-contract=off)   # (ARM: the -march level is x86's)
+    else()
+        target_compile_options(neon_recomp PRIVATE -march=${NEON_CPU_LEVEL} -ffp-contract=off)
+    endif()
 endif()

@@ -9,6 +9,14 @@
 #include "log.h"
 #include "miniaudio.h"
 
+#ifdef __APPLE__
+#include <cctype>
+#include <cstdlib>
+#include <string>
+
+#include "mac_audio.h"
+#endif
+
 namespace music {
 namespace {
 
@@ -162,11 +170,73 @@ struct Analyser {
   }
 } g_analyser;
 
+#ifdef __APPLE__
+// macOS (the port): what the Mac plays, through a Core Audio process tap (mac_audio.mm); without one, a capture
+// device - a virtual loopback (BlackHole, Loopback, Soundflower) if one is there. LIGHTSYNTH_AUDIO_INPUT=<part of a
+// device's name> listens to that device instead (a microphone, say); =tap only tries the tap.
+void TapSink(const float* frames, uint32_t count) { Push(frames, count, 2); }
+
+bool StartInputDevice(const char* want) {
+  static ma_context ctx;   // (the device keeps using it)
+  if (ma_context_init(nullptr, 0, nullptr, &ctx) != MA_SUCCESS) return false;
+  ma_device_info* infos = nullptr;
+  ma_uint32 count = 0;
+  const ma_device_info* pick = nullptr;
+  if (ma_context_get_devices(&ctx, nullptr, nullptr, &infos, &count) == MA_SUCCESS) {
+    auto has = [](const char* name, const char* part) {
+      std::string a(name), b(part);
+      for (auto& c : a) c = char(std::tolower(static_cast<unsigned char>(c)));
+      for (auto& c : b) c = char(std::tolower(static_cast<unsigned char>(c)));
+      return a.find(b) != std::string::npos;
+    };
+    for (ma_uint32 i = 0; i < count && !pick; ++i) {
+      if (want && *want) { if (has(infos[i].name, want)) pick = &infos[i]; }
+      else if (has(infos[i].name, "blackhole") || has(infos[i].name, "loopback") || has(infos[i].name, "soundflower"))
+        pick = &infos[i];
+    }
+  }
+  if (!pick) {
+    ma_context_uninit(&ctx);
+    return false;
+  }
+  ma_device_config config = ma_device_config_init(ma_device_type_capture);
+  config.capture.pDeviceID = &pick->id;
+  config.capture.format = ma_format_f32;
+  config.capture.channels = 2;
+  config.sampleRate = 0;
+  config.dataCallback = CaptureCallback;
+  const bool ok = ma_device_init(&ctx, &config, &g_device) == MA_SUCCESS && ma_device_start(&g_device) == MA_SUCCESS;
+  if (!ok) return false;   // (the context stays: the device would use it)
+  g_rate = g_device.sampleRate;
+  LOG("music: listening to the input %s (%u Hz)", g_device.capture.name, g_device.sampleRate);
+  return true;
+}
+#endif
+
 }  // namespace
 
 bool StartLoopback() {
   if (g_started) return g_device_ok;
   g_started = true;
+#ifdef __APPLE__
+  const char* want = std::getenv("LIGHTSYNTH_AUDIO_INPUT");
+  const bool tap_only = want && std::string(want) == "tap";
+  if (!want || !*want || tap_only) {
+    uint32_t rate = 0;
+    std::string why;
+    if (mac_audio::StartTap(TapSink, &rate, &why)) {
+      g_rate = rate;
+      g_device_ok = true;
+      LOG("music: listening to the Mac's output (system audio tap, %u Hz)", rate);
+      return true;
+    }
+    LOG("music: system audio tap unavailable: %s", why.c_str());
+    if (tap_only) return false;
+  }
+  if (StartInputDevice(tap_only ? nullptr : want)) return g_device_ok = true;
+  LOG("music: no capture device%s%s", want && *want ? " matching " : "", want ? want : "");
+  return false;
+#else
   ma_device_config config = ma_device_config_init(ma_device_type_loopback);
   config.capture.format = ma_format_f32;
   config.capture.channels = 2;
@@ -186,6 +256,7 @@ bool StartLoopback() {
   g_device_ok = true;
   LOG("music: listening to the PC's output (%s, %u Hz)", g_device.capture.name, g_device.sampleRate);
   return true;
+#endif
 }
 
 bool StartTestFile(const std::string& path) {
