@@ -47,7 +47,7 @@ endif()
 # Shared by every program of the collection.
 add_library(lscommon STATIC src/settings.cpp src/volume.cpp src/runlog.cpp src/menu.cpp src/pixfont.cpp
             src/controls.cpp src/crt.cpp src/crt_menu.cpp src/music.cpp src/miniaudio_impl.cpp
-            $<IF:$<BOOL:${WIN32}>,src/show_pad.cpp,src/show_pad_none.cpp>)
+            src/show_pad.cpp $<$<NOT:$<BOOL:${WIN32}>>:src/show_frames.cpp>)
 target_include_directories(lscommon PUBLIC src third_party/miniaudio)
 target_link_libraries(lscommon PUBLIC SDL3::SDL3-static)
 if(APPLE)   # the macOS port's ears: a Core Audio system audio tap (src/mac_audio.mm)
@@ -81,8 +81,8 @@ if(WIN32)
   add_executable(lightsynth WIN32 src/ls_launcher.cpp src/ls_view.cpp src/ls_show.cpp src/mix_capture.cpp src/steam_shortcut.cpp res/lightsynth.rc)
   target_link_libraries(lightsynth PRIVATE lscommon d3d11 dxgi dwmapi windowsapp)
 else()
-  # macOS: no Lightshow yet (ls_show_none.cpp: its window capture is Windows')
-  add_executable(lightsynth src/ls_launcher.cpp src/ls_view.cpp src/ls_show_none.cpp src/steam_shortcut.cpp)
+  # macOS: the Lightshow's pictures through shared memory (show_frames, in lscommon) instead of window capture
+  add_executable(lightsynth src/ls_launcher.cpp src/ls_view.cpp src/ls_show.cpp src/steam_shortcut.cpp)
   target_link_libraries(lightsynth PRIVATE lscommon)
 endif()
 

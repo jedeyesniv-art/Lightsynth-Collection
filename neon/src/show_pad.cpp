@@ -5,6 +5,11 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else   // the macOS port: a POSIX shared memory block (the launcher's ls_show.cpp makes it)
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -13,7 +18,9 @@
 namespace show_pad {
 namespace {
 
+#ifdef _WIN32
 HANDLE g_map = nullptr;
+#endif
 const Block* g_view = nullptr;
 bool g_moved = false;
 
@@ -39,11 +46,20 @@ float NeonAxis(int16_t v) {
 bool Open(const std::string& name) {
   if (g_view) return true;
   if (name.empty()) return false;
+#ifdef _WIN32
   const std::wstring w(name.begin(), name.end());
   g_map = OpenFileMappingW(FILE_MAP_READ, FALSE, w.c_str());
   if (g_map) g_view = static_cast<const Block*>(MapViewOfFile(g_map, FILE_MAP_READ, 0, 0, sizeof(Block)));
   REXLOG_INFO("show pad: {} {} ({})", name, g_view ? "open: the viewer's sticks are Neon's" : "can't be opened",
               g_view ? 0 : GetLastError());
+#else
+  if (const int fd = shm_open(name.c_str(), O_RDONLY, 0); fd >= 0) {
+    void* m = mmap(nullptr, sizeof(Block), PROT_READ, MAP_SHARED, fd, 0);
+    close(fd);
+    if (m != MAP_FAILED) g_view = static_cast<const Block*>(m);
+  }
+  REXLOG_INFO("show pad: {} {}", name, g_view ? "open: the viewer's sticks are Neon's" : "can't be opened");
+#endif
   return g_view != nullptr;
 }
 
@@ -71,10 +87,3 @@ void Apply(uint8_t* record) {
 }
 
 }  // namespace show_pad
-#else
-// macOS (the port): no Lightshow yet, so never a block to read.
-namespace show_pad {
-bool Open(const std::string&) { return false; }
-void Apply(uint8_t*) {}
-}  // namespace show_pad
-#endif

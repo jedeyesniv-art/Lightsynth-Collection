@@ -44,7 +44,7 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
     installed ReXGlue SDK in neon\third_party\rexglue-sdk\win-amd64, not in git). Generated C++ (neon\generated\
     default / trimmed, made from dash.xex) and neon\out are git-ignored. Full build ~10 min. Notes: neon\CLAUDE.md.
 
-## macOS port (branch mac-port; phases 1-5 of 6)
+## macOS port (branch mac-port; phases 1-6 of 6)
 - tools/build_mac.sh: fetches third_party (SDL 3.4.16, miniaudio, sse2neon, the two cores, Musashi), patches the
   cores' old zlib (fdopen vs the current SDK), builds the cores as .dylib, then build/ and tripatron/build/.
 - Runs: the launcher (build/lightsynth), Psychedelia, Colourspace, the VLM, Trip-A-Tron (headless + windowed checked
@@ -94,8 +94,23 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   (psy csp trip vlm neon) start from the packaged app, hear the tap, CRT++ on GPU; Trip-A-Tron's first-run install
   lands in Application Support. (Trip-A-Tron's music reaction is off until Start / F12, as on Windows.) Another
   Mac would need a Developer ID + notarisation for a download to open.
-- Not yet: the Lightshow (ls_show_none.cpp / show_pad_none.cpp; phase 6),
-  Add to Steam, Neon's restart-follow (NewestProcess).
+- Lightshow (phase 6, 2026-12-08): no window capture (ScreenCaptureKit would need Screen Recording permission and
+  shows the recording indicator). Instead src/show_frames.* (POSIX shared memory, two slots of up to 2560 x 1600
+  BGRA/RGBA, a seq counter): ls_show.cpp's Launch makes /lsf.<launcher pid>.<n> (and the stick block /lsp...)
+  before posix_spawn'ing the synth with --show-frames=<name> (Neon --neon_show_frames) and
+  SDL_MAC_BACKGROUND_APP=1 (never takes the front); each synth calls show_frames::Publish(ren) right before its
+  SDL_RenderPresent (SDL_RenderReadPixels, logical presentation off around it - Trip-A-Tron), Neon its presenter's
+  CaptureGuestOutput after each D3D Present (neon_app::ShowFrame; RGBX forced opaque). The reader updates a
+  streaming texture in Poll; the director, mixing and viewer are unchanged. Showcase windows are borderless on
+  macOS (platform.h LS_SHOWCASE_WINDOW_EXTRA): macOS pulls a titled window back on-screen (x 20000 -> 232,33), a
+  borderless one stays at 20000 and still draws ~56-60 fps there. Neon's window: made borderless + moved in
+  OnCreateDialogs (SDL_GetWindows: its only window). A synth that leaves gets SIGTERM and is reaped on its own
+  thread (waiting on the main thread froze the mix up to 200 ms). Neon in the show renders at 1x on macOS
+  (show_neon_res default "1": reading 2560 x 1440 back every frame cost 60 -> 42 fps). Show pad: show_pad.cpp
+  (all three copies) opens the POSIX block. No priorities on macOS (a raised nice can't be lowered back). Verified
+  2026-12-08 from build/ with --music: all five on air in turn, transitions, captions ("ON THE MAC"), no late
+  frames, every synth gone at the end. Not yet seen: a long show from the app on live music.
+- Not yet: Add to Steam, Neon's restart-follow (NewestProcess), the trimmed Neon.
 - Windows code stays as it was, behind #ifdef _WIN32. src/platform.h (LS_CORE_EXT / LS_EXE_EXT); src/mac_proc.h =
   the launcher's few Win32 process calls (CreateProcess / WaitForSingleObject / exit codes) as posix_spawn /
   waitpid under the same names; ls_launcher NativeName() turns Progs()' "..\\x\\y.exe" into "../x/y".

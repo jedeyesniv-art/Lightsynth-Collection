@@ -41,6 +41,10 @@
 #include <string>
 #include <vector>
 
+#ifndef _WIN32
+#include "show_frames.h"   // (the macOS Lightshow: our frames to the launcher)
+#endif
+#include "platform.h"
 #include "controls.h"
 #include "crt.h"
 #include "host.h"
@@ -211,6 +215,9 @@ int main(int argc, char** argv) {
     else if (a.rfind("--showcase-pos=", 0) == 0) std::sscanf(a.c_str() + 15, "%d,%d", &show_x, &show_y);
     else if (a.rfind("--showcase-fit=", 0) == 0) show_fill = a.substr(15) != "whole";
     else if (a.rfind("--show-pad=", 0) == 0) show_pad::Open(a.substr(11));   // the Lightshow's viewer
+#ifndef _WIN32
+    else if (a.rfind("--show-frames=", 0) == 0) show_frames::Open(a.substr(14));
+#endif
     else if (a.rfind("--frames=", 0) == 0) frames = std::atoi(val("--frames=").c_str());
     else if (a.rfind("--wav=", 0) == 0) wav = fs::absolute(val("--wav=")).string();
     else if (a.rfind("--music=", 0) == 0) music_file = fs::absolute(val("--music=")).string();
@@ -412,7 +419,7 @@ int main(int argc, char** argv) {
   }
 
   SDL_Window* win = SDL_CreateWindow("Virtual Light Machine", win_w > 0 ? win_w : 1280, win_h > 0 ? win_h : 960,
-                                     SDL_WINDOW_RESIZABLE | (win_w > 0 ? 0 : SDL_WINDOW_HIGH_PIXEL_DENSITY) | (show_x != INT_MIN ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE : 0));
+                                     SDL_WINDOW_RESIZABLE | (win_w > 0 ? 0 : SDL_WINDOW_HIGH_PIXEL_DENSITY) | (show_x != INT_MIN ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE | LS_SHOWCASE_WINDOW_EXTRA : 0));
   if (win && show_x != INT_MIN) {   // the Lightshow: off-screen from the start (the launcher never moves it)
     // a tool window (no taskbar button), set while hidden, in our own process - not SDL's UTILITY flag: that makes
     // an owned window (a hidden parent), which the launcher's search for our window passes over
@@ -546,6 +553,9 @@ int main(int argc, char** argv) {
         s.frame = -1;
         if (std::all_of(frameshots.begin(), frameshots.end(), [](const Shot& x) { return x.frame < 0; })) running = false;
       }
+#ifndef _WIN32
+    show_frames::Publish(ren);   // (the macOS Lightshow: none without --show-frames)
+#endif
     SDL_RenderPresent(ren);
   }
   if (tex) SDL_DestroyTexture(tex);

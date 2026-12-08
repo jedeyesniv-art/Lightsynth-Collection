@@ -74,7 +74,7 @@ add_executable(tripatron WIN32
   src/music.cpp
   src/motion.cpp
   src/kml.cpp
-  $<IF:$<BOOL:${WIN32}>,src/show_pad.cpp,src/show_pad_none.cpp>
+  src/show_pad.cpp
   src/miniaudio_impl.cpp
   src/games.cpp
   src/pad.cpp
@@ -89,7 +89,7 @@ add_executable(tripatron WIN32
   src/crash.cpp)
 target_link_libraries(tripatron PRIVATE SDL3::SDL3-static musashi)
 if(APPLE)   # the macOS port's ears: the collection's Core Audio system audio tap (../src/mac_audio.mm)
-  target_sources(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/../src/mac_audio.mm)
+  target_sources(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/../src/mac_audio.mm ${CMAKE_SOURCE_DIR}/../src/show_frames.cpp)   # (+ the Lightshow's frames)
   set_source_files_properties(${CMAKE_SOURCE_DIR}/../src/mac_audio.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_include_directories(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/../src)
   target_link_libraries(tripatron PRIVATE "-framework CoreAudio" "-framework Foundation")

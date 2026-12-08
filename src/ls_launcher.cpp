@@ -515,7 +515,7 @@ std::vector<Game> MakeGames(const fs::path& base) {
 #ifdef _WIN32
         g.help = {"It needs Windows' window capture (Windows 10 version 2004 or later) and Direct3D 11."};
 #else
-        g.help = {"It needs Windows' window capture: not on macOS yet."};
+        g.help = {"It needs a graphics renderer for its mixing."};
 #endif
       } else if (ready == 0) {
         g.status = "no light synths ready";
@@ -555,12 +555,18 @@ std::vector<lsshow::Synth> ShowPool(const std::vector<Game>& games, const fs::pa
     }
     lsshow::Synth s{id, g.prog->title, g.prog->detail, g.exe, "", Warmup(id)};
     if (id == "trip")
-      s.args = "--program=TRIP.PRG --showcase --window --window-size=1280x720 --userdata=\"" + ud + "\\trip\"" + music + fit;
+      s.args = "--program=TRIP.PRG --showcase --window --window-size=1280x720 --userdata=\"" + (fs::path(ud) / "trip").string() + "\"" + music + fit;
     else if (id == "neon") {
       // Render resolution (setting show_neon_res, 2026-11-24: no low-res Neon on a powerful PC): "neon" = as
       // Neon's own menu says (its render_scale; auto = the largest whole multiple the screen holds), else 1-3x.
       // (Was always 1x.)
+#ifdef __APPLE__
+      // macOS: 1x unless chosen - the show reads Neon's every frame back (show_frames), and at 2x that cost it
+      // 60 -> 42 fps on an M4 Pro
+      const std::string res = settings::Str("show_neon_res", "1");
+#else
       const std::string res = settings::Str("show_neon_res", "neon");
+#endif
       const std::string scale = res == "1" || res == "2" || res == "3" ? " --resolution_scale=" + res : "";
       // The viewer's sticks are Neon's own camera (2026-11-24): a build that knows --neon_show_pad gets them in its
       // pad 1 record; it stays non-interactive (--neon_pad=0: the real pad never reaches it, buttons included).
@@ -840,7 +846,7 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
   SDL_Renderer* ren = win ? SDL_CreateRenderer(win, "direct3d11") : nullptr;
 #else
-  SDL_Renderer* ren = nullptr;   // (no Lightshow on macOS yet: its capture is Windows')
+  SDL_Renderer* ren = win ? SDL_CreateRenderer(win, nullptr) : nullptr;   // (Metal; the Lightshow mixes on it too)
 #endif
   if (ren) lsshow::Init(ren);
   else if (win) ren = SDL_CreateRenderer(win, nullptr);

@@ -32,6 +32,10 @@
 #include <string>
 #include <vector>
 
+#ifndef _WIN32
+#include "show_frames.h"   // (the macOS Lightshow: our frames to the launcher)
+#endif
+#include "platform.h"
 #include "controls.h"
 #include "menu.h"
 #include "music.h"
@@ -170,6 +174,9 @@ int main(int argc, char** argv) {
     else if (Arg(argv[i], "--showcase-pos", v)) sscanf(v.c_str(), "%d,%d", &show_x, &show_y);
     else if (Arg(argv[i], "--showcase-fit", v)) {}  // (the remaster fills any window: nothing to fit)
     else if (Arg(argv[i], "--show-pad", v)) show_pad::Open(v);
+#ifndef _WIN32
+    else if (Arg(argv[i], "--show-frames", v)) show_frames::Open(v);
+#endif
     else if (Arg(argv[i], "--install", v)) install = v;
     else if (Arg(argv[i], "--set", v)) {
       const size_t e = v.find('=');
@@ -309,7 +316,7 @@ int main(int argc, char** argv) {
   const bool placed = show_x != INT_MIN;
   SDL_Window* win = SDL_CreateWindow("VLM-2", test_window ? win_w : 1280, test_window ? win_h : 720,
                                      SDL_WINDOW_RESIZABLE |
-                                         (placed ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE : 0));
+                                         (placed ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE | LS_SHOWCASE_WINDOW_EXTRA : 0));
   if (win && placed) {  // the Lightshow: off-screen from the start (the launcher never moves it)
     // a tool window (no taskbar button), set while hidden, in our own process - not SDL's UTILITY flag: that makes
     // an owned window (a hidden parent), which the launcher's search for our window passes over
@@ -592,6 +599,9 @@ int main(int argc, char** argv) {
       frameshots.erase(s);
       if (frameshots.empty()) run = false;
     }
+#ifndef _WIN32
+    show_frames::Publish(ren);   // (the macOS Lightshow: none without --show-frames)
+#endif
     SDL_RenderPresent(ren);
   }
   if (hd_tex) SDL_DestroyTexture(hd_tex);

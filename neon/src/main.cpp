@@ -40,6 +40,10 @@
 #include <CoreGraphics/CoreGraphics.h>
 #include <SDL3/SDL.h>
 #include <crt_externs.h>
+#include <rex/runtime.h>
+#include <rex/system/interfaces/graphics.h>
+#include <rex/ui/presenter.h>
+#include "../../src/show_frames.h"   // (the collection's: the macOS Lightshow's frames)
 #include <mach-o/dyld.h>
 #include <unistd.h>
 #endif
@@ -55,6 +59,8 @@ REXCVAR_DEFINE_BOOL(neon_from_launcher, false, "Neon",
 REXCVAR_DEFINE_STRING(neon_show_pad, "", "Neon",
                       "The Lightshow: a shared memory block the launcher writes the viewer's sticks into; with "
                       "--neon_pad=0 they go into pad 1's sticks while Neon is on air (show_pad.h). Empty = none.");
+REXCVAR_DEFINE_STRING(neon_show_frames, "", "Neon",
+                      "The macOS Lightshow: a shared memory block the launcher reads Neon's frames from");
 REXCVAR_DEFINE_STRING(neon_showcase_pos, "", "Neon",
                       "X,Y: the Lightsynth Collection's Lightshow - the window goes there (off-screen) as soon as it "
                       "exists, as a tool window that never takes the focus (moved from our own process: the launcher "
@@ -106,6 +112,11 @@ class NeonApp : public rex::ReXApp {
   }
 #endif
   static NeonApp* instance() { return instance_; }
+  // The presenter showing the guest's output (the macOS Lightshow reads its frames back); null before graphics.
+  rex::ui::Presenter* GuestPresenter() const {
+    rex::Runtime* r = runtime();
+    return r && r->graphics_system() ? r->graphics_system()->presenter() : nullptr;
+  }
 
   // The on-screen readout (readout.cpp): created and destroyed on the UI thread.
   void ToggleReadout() {
@@ -336,6 +347,21 @@ class NeonApp : public rex::ReXApp {
       // The Lightshow: the window goes off-screen once Neon is drawing (ShowcaseDrawing); until then it is cloaked
       // (drawn as usual, shown nowhere: it opened big in the middle of the screen for half a second, seen
       // behind the launcher's window). ShowHook cloaks it as it is shown; this is the fallback.
+#ifndef _WIN32
+      // macOS: the Lightshow's Neon draws in a borderless window off the screens (macOS keeps a titled window's
+      // title bar on a screen); the launcher reads its frames, not the window. Neon's only window is SDL's.
+      if (int sx = 0, sy = 0; std::sscanf(REXCVAR_GET(neon_showcase_pos).c_str(), "%d,%d", &sx, &sy) == 2) {
+        int count = 0;
+        if (SDL_Window** wins = SDL_GetWindows(&count)) {
+          if (count > 0) {
+            SDL_SetWindowBordered(wins[0], false);
+            SDL_SetWindowPosition(wins[0], sx, sy);
+            REXLOG_INFO("showcase: window to {},{}, borderless", sx, sy);
+          }
+          SDL_free(wins);
+        }
+      }
+#endif
 #ifdef _WIN32
       if (!REXCVAR_GET(neon_showcase_pos).empty()) {
         g_showcase_hwnd = static_cast<HWND>(window()->GetNativeWindowHandle());
@@ -566,10 +592,22 @@ void neon_app::ShowcaseUncloak() {
   done = true;
   REXLOG_INFO("showcase: off-screen, uncloaked");
 }
+void neon_app::ShowFrame() {}
 #else
-// macOS: no Lightshow yet (it captures windows the Windows way), so nothing to move or uncloak.
+// macOS: the window went off-screen when it was made (OnCreateDialogs); nothing to move or uncloak later.
 void neon_app::ShowcaseDrawing() {}
 void neon_app::ShowcaseUncloak() {}
+
+// The frame just presented, to the launcher's block (--neon_show_frames): the presenter's copy of the guest output.
+void neon_app::ShowFrame() {
+  static const bool on = show_frames::Open(REXCVAR_GET(neon_show_frames));
+  NeonApp* app = NeonApp::instance();
+  rex::ui::Presenter* presenter = on && app ? app->GuestPresenter() : nullptr;
+  if (!presenter) return;
+  rex::ui::RawImage image;
+  if (presenter->CaptureGuestOutput(image) && image.width && image.height)
+    show_frames::PublishRgba(image.data.data(), int(image.width), int(image.height), int(image.stride));
+}
 #endif
 
 REX_DEFINE_APP(neon, NeonApp::Create)

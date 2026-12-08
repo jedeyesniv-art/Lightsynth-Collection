@@ -574,6 +574,7 @@ void NeonMain(PPCContext& ctx, uint8_t* base) {
       PartTimer timer{kPresent};
       g_step = 4;
       Call(sub_920B4930, ctx, base, device);
+      neon_app::ShowFrame();
       g_step = 5;
     }
     PublishReadout(state, pad_state, frame_start, last_frame_start);

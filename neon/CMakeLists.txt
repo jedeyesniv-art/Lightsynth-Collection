@@ -47,7 +47,7 @@ set(NEON_SOURCES
 if(WIN32)
     list(APPEND NEON_SOURCES res/neon.rc)
 elseif(APPLE)   # the macOS port: the collection's Core Audio system audio tap
-    list(APPEND NEON_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../src/mac_audio.mm)
+    list(APPEND NEON_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../src/mac_audio.mm ${CMAKE_CURRENT_SOURCE_DIR}/../src/show_frames.cpp)   # (+ the Lightshow's frames)
     set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/../src/mac_audio.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
 
