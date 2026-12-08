@@ -44,7 +44,7 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
     installed ReXGlue SDK in neon\third_party\rexglue-sdk\win-amd64, not in git). Generated C++ (neon\generated\
     default / trimmed, made from dash.xex) and neon\out are git-ignored. Full build ~10 min. Notes: neon\CLAUDE.md.
 
-## macOS port (branch mac-port; phases 1-4 of 6)
+## macOS port (branch mac-port; phases 1-5 of 6)
 - tools/build_mac.sh: fetches third_party (SDL 3.4.16, miniaudio, sse2neon, the two cores, Musashi), patches the
   cores' old zlib (fdopen vs the current SDK), builds the cores as .dylib, then build/ and tripatron/build/.
 - Runs: the launcher (build/lightsynth), Psychedelia, Colourspace, the VLM, Trip-A-Tron (headless + windowed checked
@@ -81,7 +81,20 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   neon_manifest.toml / generated/rexglue.cmake sdk_version to 0.10.1 (the patched SDK's git describe): don't
   commit that. Verified: 60 fps at 2x (2560x1440, M4 Pro), 100 presets, 0 errors; from the app it hears the tap.
   Picture not seen by me (no screen capture permission here).
-- Not yet: app bundles (phase 5), the Lightshow (ls_show_none.cpp / show_pad_none.cpp; phase 6),
+- App (phase 5, 2026-12-08): tools/package_mac.sh [--public] -> dist/mac/Lightsynth Collection.app (bundle id
+  io.github.lightsynth-collection, icon from res/icons/lightsynth.png, ad-hoc signed; ~100 MB). Contents/Resources/
+  package/ = the Windows package's layout (launcher, art, manuals, licenses, README, Psychedelia/ Colourspace/
+  Virtual Light Machine/ VLM-2/ Trip-A-Tron/ Neon/ with game/ each; local: + Private's dash.xex / nuon.zip,
+  --public: neither). The programs write next to themselves, which a signed bundle can't take, so
+  Contents/MacOS/lightsynth-start (a script) ditto's the package to ~/Library/Application Support/Lightsynth
+  Collection/ when .package-stamp differs (merged: userdata/ and dropped files stay) and execs the launcher there -
+  the same process, so the app's System Audio Recording permission covers all the synths. A new bundle id / each
+  rebuild's new ad-hoc signature may ask for that permission again; while its prompt is open, creating the tap's
+  IOProc blocks (coreaudiod), so mac_audio.mm does that on its own thread. Verified 2026-12-08: all five
+  (psy csp trip vlm neon) start from the packaged app, hear the tap, CRT++ on GPU; Trip-A-Tron's first-run install
+  lands in Application Support. (Trip-A-Tron's music reaction is off until Start / F12, as on Windows.) Another
+  Mac would need a Developer ID + notarisation for a download to open.
+- Not yet: the Lightshow (ls_show_none.cpp / show_pad_none.cpp; phase 6),
   Add to Steam, Neon's restart-follow (NewestProcess).
 - Windows code stays as it was, behind #ifdef _WIN32. src/platform.h (LS_CORE_EXT / LS_EXE_EXT); src/mac_proc.h =
   the launcher's few Win32 process calls (CreateProcess / WaitForSingleObject / exit codes) as posix_spawn /

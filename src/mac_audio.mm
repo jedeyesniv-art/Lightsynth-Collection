@@ -8,6 +8,8 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <mutex>
+#include <thread>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -20,6 +22,7 @@ AudioObjectID g_tap = kAudioObjectUnknown;
 AudioObjectID g_agg = kAudioObjectUnknown;
 AudioDeviceIOProcID g_proc = nullptr;
 Sink g_sink = nullptr;
+std::mutex g_lock;              // the IOProc's set-up (its own thread) against Stop
 std::vector<float> g_scratch;   // interleaving non-interleaved buffers (sized before start)
 
 // MAC_AUDIO_DEBUG=1: the peak level heard, about once a second (silence all along = no permission).
@@ -123,7 +126,13 @@ bool StartTap(Sink sink, uint32_t* rate, std::string* why) {
       return false;
     }
     g_scratch.assign(16384 * 2, 0.0f);
-    st = AudioDeviceCreateIOProcIDWithBlock(
+    // The IOProc on a thread of its own: while macOS's permission prompt for this app is open, creating it waits
+    // (in coreaudiod) until the user answers - on the main thread that froze the launcher with a black window.
+    *rate = uint32_t(fmt.mSampleRate);
+    std::thread([interleaved] {
+    std::lock_guard lock(g_lock);
+    if (g_agg == kAudioObjectUnknown) return;   // (stopped meanwhile)
+    OSStatus st = AudioDeviceCreateIOProcIDWithBlock(
         &g_proc, g_agg, nullptr,
         ^(const AudioTimeStamp*, const AudioBufferList* in, const AudioTimeStamp*, AudioBufferList*,
           const AudioTimeStamp*) {
@@ -156,22 +165,19 @@ bool StartTap(Sink sink, uint32_t* rate, std::string* why) {
           }
         });
     if (st != noErr) {
-      *why = Status("AudioDeviceCreateIOProcIDWithBlock", st);
+      fprintf(stderr, "mac_audio: %s\n", Status("AudioDeviceCreateIOProcIDWithBlock", st).c_str());
       g_proc = nullptr;
-      Stop();
-      return false;
+      return;
     }
-    if ((st = AudioDeviceStart(g_agg, g_proc)) != noErr) {
-      *why = Status("AudioDeviceStart", st);
-      Stop();
-      return false;
-    }
-    *rate = uint32_t(fmt.mSampleRate);
+    if ((st = AudioDeviceStart(g_agg, g_proc)) != noErr)
+      fprintf(stderr, "mac_audio: %s\n", Status("AudioDeviceStart", st).c_str());
+    }).detach();
     return true;
   }
 }
 
 void Stop() {
+  std::lock_guard lock(g_lock);
   if (g_agg != kAudioObjectUnknown && g_proc) {
     AudioDeviceStop(g_agg, g_proc);
     AudioDeviceDestroyIOProcID(g_agg, g_proc);
