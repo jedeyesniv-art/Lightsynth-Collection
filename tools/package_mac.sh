@@ -96,7 +96,7 @@ Neon needs dash.xex of the Xbox 360 "Blades" dashboard 2.0.1888 (the Internet Ar
 xbox360dashboardxexformat, "Xbox 360 Dashboard.zip", Dashboards/Blades/dash.xex); VLM-2 needs the Samsung
 DVD-N501 firmware update (nuon.zip from www.nuon-dome.com/n501firmware.html). Drop either on the launcher's window.
 
-Not on macOS yet: the Lightshow, Add to Steam. Controls: as in the Windows README (pads, or the keyboard).
+Not on macOS yet: Add to Steam. Controls: as in the Windows README (pads, or the keyboard).
 The source: https://github.com/jedeyesniv-art/Lightsynth-Collection
 EOF
 
