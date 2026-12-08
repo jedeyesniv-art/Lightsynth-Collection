@@ -72,6 +72,12 @@ bool StartTap(Sink sink, uint32_t* rate, std::string* why) {
         self_obj != kAudioObjectUnknown)
       [exclude addObject:@(self_obj)];
     CATapDescription* desc = [[CATapDescription alloc] initStereoGlobalTapButExcludeProcesses:exclude];
+    // nor video calls (macOS 26: by bundle id, also ones started later): the lights follow the music, not the voices
+    // of a call that Lightsynth Camera may be showing them in
+    if (@available(macOS 26.0, *))
+      desc.bundleIDs = @[ @"us.zoom.xos", @"com.apple.FaceTime", @"com.microsoft.teams2", @"com.microsoft.teams",
+                          @"com.cisco.webexmeetingsapp", @"Cisco-Systems.Spark", @"com.hnc.Discord",
+                          @"com.tinyspeck.slackmacgap" ];
     desc.name = @"Lightsynth Collection";
     desc.privateTap = YES;
     desc.muteBehavior = CATapUnmuted;

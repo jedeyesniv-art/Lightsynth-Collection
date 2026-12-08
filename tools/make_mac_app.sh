@@ -23,6 +23,8 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
   <key>CFBundleShortVersionString</key><string>1.1</string>
   <key>LSMinimumSystemVersion</key><string>14.2</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSCameraUsageDescription</key>
+  <string>During the Lightshow, Lightsynth Camera shows you in front of it in video calls.</string>
   <key>NSAudioCaptureUsageDescription</key>
   <string>The light synths play along to whatever music your Mac is playing.</string>
 </dict>

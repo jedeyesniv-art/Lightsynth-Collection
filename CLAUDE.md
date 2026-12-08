@@ -110,6 +110,26 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   (all three copies) opens the POSIX block. No priorities on macOS (a raised nice can't be lowered back). Verified
   2026-12-08 from build/ with --music: all five on air in turn, transitions, captions ("ON THE MAC"), no late
   frames, every synth gone at the end. Not yet seen: a long show from the app on live music.
+- Lightsynth Camera (2026-12-08): the Lightshow as a video call's camera. camera/ (project.yml for XcodeGen; built by
+  LIGHTSYNTH_TEAM=<team id> tools/build_camera_mac.sh -> dist/mac/Lightsynth Camera.app, signed by that Apple developer
+  team - system extensions can't be ad-hoc signed; xcodebuild -allowProvisioningUpdates
+  -allowProvisioningDeviceRegistration):
+  the app (Install / Remove Camera; --install) must be in /Applications, the user approves the extension in System
+  Settings > General > Login Items & Extensions. Both Info.plists need NSSystemExtensionUsageDescription (sysextd
+  rejects a cmio extension without it in ITS plist). The extension (camera/Extension/Camera.swift): one device "Lightsynth
+  Camera", a source stream (1280 x 720 BGRA, 30) and a sink stream; sink buffers go straight to the source; no input for
+  0.5 s = a "start the Lightshow" card; custom device property 'lsON' ("1" while something watches the source).
+  src/mac_camera.mm (launcher): a thread polls 'lsON' twice a second while the show runs; watched -> CMIO sink opened
+  (CMIOStreamCopyBufferQueue + CMIODeviceStartStream, stream direction 0), the built-in webcam opened (AVCapture,
+  1920x1080 here), Vision person segmentation (balanced: a 512 x 384 mask, 4:3 whatever the camera - stretch it over the
+  webcam frame BEFORE filling, else background shows above the head; edge: blur 1.2, x1.6 - 0.45, clamped),
+  CIBlendWithMask over the newest mix, sent; no
+  App Nap while watched. ls_show.cpp CameraFrame: the mix (no viewer effects / captions) drawn again into a 1280 x 720
+  target and read back, 30 a second, only while watched. The collection's Info.plists have NSCameraUsageDescription
+  (TCC kills a process without it). mac_audio.mm's tap leaves out call apps by bundle id on macOS 26 (Zoom, FaceTime,
+  Teams, Webex, Discord, Slack). My own process can't read cameras (no camera TCC): ffmpeg -f avfoundation hangs;
+  the user checks in Photo Booth. Verified 2026-12-08: the user in front of the live show in Photo Booth, cut-out fits. Not yet:
+  Zoom, a camera choice (built-in first), the readback is synchronous (occasional 27 ms draw).
 - Not yet: Add to Steam, Neon's restart-follow (NewestProcess), the trimmed Neon.
 - Windows code stays as it was, behind #ifdef _WIN32. src/platform.h (LS_CORE_EXT / LS_EXE_EXT); src/mac_proc.h =
   the launcher's few Win32 process calls (CreateProcess / WaitForSingleObject / exit codes) as posix_spawn /

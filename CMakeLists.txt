@@ -84,6 +84,12 @@ else()
   # macOS: the Lightshow's pictures through shared memory (show_frames, in lscommon) instead of window capture
   add_executable(lightsynth src/ls_launcher.cpp src/ls_view.cpp src/ls_show.cpp src/steam_shortcut.cpp)
   target_link_libraries(lightsynth PRIVATE lscommon)
+  if(APPLE)   # the Lightshow as a video call's camera (src/mac_camera.mm -> camera/'s extension)
+    target_sources(lightsynth PRIVATE src/mac_camera.mm)
+    set_source_files_properties(src/mac_camera.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(lightsynth PRIVATE "-framework AVFoundation" "-framework CoreMediaIO" "-framework CoreMedia"
+                          "-framework CoreVideo" "-framework CoreImage" "-framework Vision")
+  endif()
 endif()
 
 # Lightshow experiment (2026-11-22): mixtest.exe captures two synths' windows (Windows.Graphics.Capture) and mixes them.

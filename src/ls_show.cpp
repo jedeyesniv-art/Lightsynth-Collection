@@ -31,6 +31,9 @@ extern char** environ;
 #else
 #include "show_frames.h"
 #endif
+#ifdef __APPLE__
+#include "mac_camera.h"
+#endif
 #include "show_pad.h"
 
 namespace fs = std::filesystem;
@@ -684,6 +687,9 @@ void End() {
   g_job = nullptr;
 #endif
   g_running = false;
+#ifdef __APPLE__
+  mac_camera::Stop();
+#endif
   std::fprintf(stderr, "show: ends at %.1f s\n", g_time);
 }
 
@@ -971,6 +977,33 @@ void Compose(SDL_Renderer* ren, SDL_Texture* src, int w, int h, const Fx& e) {
   SDL_SetTextureColorModFloat(src, 1, 1, 1);
 }
 
+#ifdef __APPLE__
+// Lightsynth Camera (mac_camera.h): while a video call shows it, the mix (without the viewer's effects, captions or
+// notes) at 1280 x 720, 30 a second, read back and handed over. Called with the screen as the target.
+SDL_Texture* g_cam = nullptr;
+uint64_t g_cam_next_ns = 0;
+void CameraFrame(SDL_Renderer* ren) {
+  const uint64_t now = SDL_GetTicksNS();
+  if (now < g_cam_next_ns || !Target(ren, g_cam, 1280, 720)) return;
+  g_cam_next_ns = std::max(g_cam_next_ns + 33333333ull, now);
+  if (g_cam_next_ns > now + 33333333ull) g_cam_next_ns = now + 33333333ull;
+  SDL_SetRenderTarget(ren, g_cam);
+  SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+  SDL_RenderClear(ren);
+  if (g_air) DrawMix(ren, 1280, 720);
+  SDL_Surface* s = SDL_RenderReadPixels(ren, nullptr);
+  SDL_SetRenderTarget(ren, nullptr);
+  if (!s) return;
+  if (s->format != SDL_PIXELFORMAT_ARGB8888) {
+    SDL_Surface* c = SDL_ConvertSurface(s, SDL_PIXELFORMAT_ARGB8888);
+    SDL_DestroySurface(s);
+    if (!(s = c)) return;
+  }
+  mac_camera::Background(s->pixels, s->w, s->h, s->pitch);
+  SDL_DestroySurface(s);
+}
+#endif
+
 }  // namespace
 
 void Draw(SDL_Renderer* ren) {
@@ -1028,6 +1061,9 @@ void Draw(SDL_Renderer* ren) {
     SDL_RenderClear(ren);
     Compose(ren, src, w, h, e);
   }
+#ifdef __APPLE__
+  if (mac_camera::Watched()) CameraFrame(ren);
+#endif
   if (g_opt.captions && g_caption_t >= 0) {   // from 1 s to 7 s after it came on
     const float t = float(g_caption_t);
     const float a = std::clamp((t - 1.f) / 0.6f, 0.f, 1.f) * std::clamp((7.f - t) / 0.8f, 0.f, 1.f);
