@@ -7,8 +7,14 @@
 #include <cstdio>
 #include <cstring>
 
+#include "shader_code.h"
+#ifdef __APPLE__
+#include "shaders/vlm2_replay.msl.h"
+#include "shaders/vlm2_rgba.msl.h"
+#else
 #include "shaders/vlm2_replay.dxil.h"
 #include "shaders/vlm2_rgba.dxil.h"
+#endif
 
 namespace vlm2 {
 
@@ -64,8 +70,8 @@ SDL_GPUComputePipeline* Pipeline(SDL_GPUDevice* dev, const unsigned char* code, 
   SDL_GPUComputePipelineCreateInfo ci{};
   ci.code = code;
   ci.code_size = size;
-  ci.entrypoint = "main";
-  ci.format = SDL_GPU_SHADERFORMAT_DXIL;
+  ci.entrypoint = LS_SHADER_ENTRY;
+  ci.format = LS_SHADER_FORMAT;
   ci.num_readonly_storage_buffers = ro_buffers;
   ci.num_readwrite_storage_buffers = rw_buffers;
   ci.num_readwrite_storage_textures = rw_textures;
@@ -86,17 +92,17 @@ HdGpu* HdGpu::Create(SDL_GPUDevice* dev) {
       delete g;
       return nullptr;
     }
-    dev = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_DXIL, false, nullptr);
+    dev = SDL_CreateGPUDevice(LS_SHADER_FORMAT, false, nullptr);
     g->own_ = true;
   }
   g->dev_ = dev;
-  if (!dev || !(SDL_GetGPUShaderFormats(dev) & SDL_GPU_SHADERFORMAT_DXIL)) {
-    if (dev) SDL_SetError("the GPU device takes no DXIL");
+  if (!dev || !(SDL_GetGPUShaderFormats(dev) & LS_SHADER_FORMAT)) {
+    if (dev) SDL_SetError("the GPU device takes none of our shaders");
     delete g;
     return nullptr;
   }
-  g->replay_ = Pipeline(dev, k_vlm2_replay_dxil, sizeof(k_vlm2_replay_dxil), 6, 1, 0);
-  g->rgba_ = Pipeline(dev, k_vlm2_rgba_dxil, sizeof(k_vlm2_rgba_dxil), 1, 0, 1);
+  g->replay_ = Pipeline(dev, LS_SHADER_BYTES(vlm2_replay), sizeof(LS_SHADER_BYTES(vlm2_replay)), 6, 1, 0);
+  g->rgba_ = Pipeline(dev, LS_SHADER_BYTES(vlm2_rgba), sizeof(LS_SHADER_BYTES(vlm2_rgba)), 1, 0, 1);
   if (!g->replay_ || !g->rgba_) {
     delete g;
     return nullptr;

@@ -36,7 +36,11 @@
 #include <thread>
 #include <tuple>
 
+#ifdef _WIN32
 #include <windows.h>  // TerminateProcess
+#else
+#include <cstdlib>    // _Exit
+#endif
 
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
@@ -457,7 +461,11 @@ void StartWatchdog() {
         g_survey_preset = -1;
         WriteSurvey();
         rex::FlushLogging();
+#ifdef _WIN32
         TerminateProcess(GetCurrentProcess(), 0);
+#else
+        std::_Exit(0);
+#endif
       }
     }
   }).detach();
@@ -735,6 +743,7 @@ void NeonMain(PPCContext& ctx, uint8_t* base) {
       PartTimer timer{kPresent};
       g_step = 4;
       Call(sub_920B4930, ctx, base, device);
+      neon_app::ShowFrame();
       g_step = 5;
     }
     if (static std::map<uint32_t, std::string> shots = ParseShots(REXCVAR_GET(neon_shot)); !shots.empty()) {

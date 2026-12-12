@@ -16,9 +16,11 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>  // (the Lightshow: our window as a tool window)
+#endif
 
 #include <algorithm>
 #include <climits>
@@ -30,6 +32,10 @@
 #include <string>
 #include <vector>
 
+#ifndef _WIN32
+#include "show_frames.h"   // (the macOS Lightshow: our frames to the launcher)
+#endif
+#include "platform.h"
 #include "controls.h"
 #include "menu.h"
 #include "music.h"
@@ -39,6 +45,7 @@
 #include "vlm2_engine.h"
 #include "vlm2_firmware.h"
 #include "vlm2_hd.h"
+#include "shader_code.h"
 #include "vlm2_menu.h"
 #include "vlm2_state.h"
 
@@ -167,6 +174,9 @@ int main(int argc, char** argv) {
     else if (Arg(argv[i], "--showcase-pos", v)) sscanf(v.c_str(), "%d,%d", &show_x, &show_y);
     else if (Arg(argv[i], "--showcase-fit", v)) {}  // (the remaster fills any window: nothing to fit)
     else if (Arg(argv[i], "--show-pad", v)) show_pad::Open(v);
+#ifndef _WIN32
+    else if (Arg(argv[i], "--show-frames", v)) show_frames::Open(v);
+#endif
     else if (Arg(argv[i], "--install", v)) install = v;
     else if (Arg(argv[i], "--set", v)) {
       const size_t e = v.find('=');
@@ -260,6 +270,7 @@ int main(int argc, char** argv) {
   }
 
   // A crash: where, into the log (module + offset; then the stack's words that point into code)
+#ifdef _WIN32
   SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* ep) -> LONG {
     auto where = [](uintptr_t a) {
       HMODULE m = nullptr;
@@ -284,6 +295,7 @@ int main(int argc, char** argv) {
     }
     return EXCEPTION_CONTINUE_SEARCH;
   });
+#endif
   // SDL's own messages (the GPU's errors among them) into our stderr - the log, from the launcher
   SDL_SetLogOutputFunction(
       [](void*, int, SDL_LogPriority, const char* m) { fprintf(stderr, "SDL: %s\n", m); }, nullptr);
@@ -304,13 +316,15 @@ int main(int argc, char** argv) {
   const bool placed = show_x != INT_MIN;
   SDL_Window* win = SDL_CreateWindow("VLM-2", test_window ? win_w : 1280, test_window ? win_h : 720,
                                      SDL_WINDOW_RESIZABLE |
-                                         (placed ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE : 0));
+                                         (placed ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE | LS_SHOWCASE_WINDOW_EXTRA : 0));
   if (win && placed) {  // the Lightshow: off-screen from the start (the launcher never moves it)
     // a tool window (no taskbar button), set while hidden, in our own process - not SDL's UTILITY flag: that makes
     // an owned window (a hidden parent), which the launcher's search for our window passes over
+#ifdef _WIN32
     if (HWND h = static_cast<HWND>(
             SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)))
       SetWindowLongPtrW(h, GWL_EXSTYLE, (GetWindowLongPtrW(h, GWL_EXSTYLE) | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
+#endif
     SDL_SetWindowPosition(win, show_x, show_y);
     SDL_ShowWindow(win);
   }
@@ -320,7 +334,7 @@ int main(int argc, char** argv) {
     SDL_PropertiesID props = SDL_CreateProperties();
     SDL_SetPointerProperty(props, SDL_PROP_RENDERER_CREATE_WINDOW_POINTER, win);
     SDL_SetStringProperty(props, SDL_PROP_RENDERER_CREATE_NAME_STRING, "gpu");
-    SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_CREATE_GPU_SHADERS_DXIL_BOOLEAN, true);
+    SDL_SetBooleanProperty(props, LS_SHADER_PROP, true);
     if (!hd_cpu) ren = SDL_CreateRendererWithProperties(props);
     SDL_DestroyProperties(props);
   }
@@ -585,6 +599,9 @@ int main(int argc, char** argv) {
       frameshots.erase(s);
       if (frameshots.empty()) run = false;
     }
+#ifndef _WIN32
+    show_frames::Publish(ren);   // (the macOS Lightshow: none without --show-frames)
+#endif
     SDL_RenderPresent(ren);
   }
   if (hd_tex) SDL_DestroyTexture(hd_tex);

@@ -1,0 +1,45 @@
+# Lightsynth Camera (macOS): a virtual camera for Zoom & co. that shows the Lightshow behind you.
+# xcodegen generate (tools/build_camera_mac.sh) -> LightsynthCamera.xcodeproj (not in git). The developer team comes
+# from the build (LIGHTSYNTH_TEAM): camera extensions must be signed by a team, never ad-hoc.
+#   Lightsynth Camera.app   - lives in /Applications; installs / removes the camera extension
+#   the camera extension    - a CoreMediaIO camera with a sink stream: the launcher (src/mac_camera.mm) sends it
+#                             finished pictures (the Lightshow + the person cut out of the webcam), it shows them
+name: LightsynthCamera
+options:
+  deploymentTarget:
+    macOS: "14.2"
+  createIntermediateGroups: true
+settings:
+  base:
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_HARDENED_RUNTIME: YES
+targets:
+  LightsynthCamera:
+    type: application
+    platform: macOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_NAME: Lightsynth Camera
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.lightsynth-collection.camera
+        CODE_SIGN_ENTITLEMENTS: App/App.entitlements
+        INFOPLIST_FILE: App/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    dependencies:
+      - target: LightsynthCameraExtension
+        embed: true
+        codeSign: true
+  LightsynthCameraExtension:
+    type: system-extension
+    platform: macOS
+    sources: [Extension]
+    settings:
+      base:
+        PRODUCT_NAME: io.github.lightsynth-collection.camera.extension
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.lightsynth-collection.camera.extension
+        CODE_SIGN_ENTITLEMENTS: Extension/Extension.entitlements
+        INFOPLIST_FILE: Extension/Info.plist
+        SKIP_INSTALL: YES

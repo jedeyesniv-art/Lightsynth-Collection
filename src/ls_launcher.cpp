@@ -23,10 +23,14 @@
 // B quit.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
 #include <tlhelp32.h>
 #include <shellapi.h>
+#else
+#include "mac_proc.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -45,6 +49,7 @@
 #include "ls_view.h"
 #include "menu.h"
 #include "music.h"
+#include "platform.h"
 #include "settings.h"
 #include "steam_shortcut.h"
 
@@ -100,7 +105,7 @@ struct Prog {
 };
 
 const std::vector<Prog>& Progs() {
-  static const std::vector<Prog> p = {
+  static std::vector<Prog> p = {
       {"psy", "PSYCHEDELIA", "1984 - COMMODORE 64", "JEFF MINTER - LLAMASOFT",
        "THE FIRST LIGHT SYNTH: PAINT SYMMETRICAL LIGHT WITH THE JOYSTICK",
        {"Jeff Minter's first light synthesiser. Instead of a game, a joystick-driven instrument for light: move the "
@@ -186,7 +191,12 @@ const std::vector<Prog>& Progs() {
         "Here: Neon itself, running natively on the PC, "
         "listening to whatever the PC plays (or files dropped on its window), at full resolution and 60 frames a "
         "second. D-pad: preset and bank; Back: the readout; Esc twice quits."},
-       "neon.exe", "neon_exe", {"..\\neon\\dist\\Neon\\neon.exe"}, "--neon_from_launcher=true",
+       "neon.exe", "neon_exe",
+       {"..\\neon\\dist\\Neon\\neon.exe"
+#ifdef __APPLE__
+        , "..\\neon\\out\\build\\mac-lite\\neon_lite"   // (the macOS port's build: tools/build_neon_mac.sh)
+#endif
+       }, "--neon_from_launcher=true",
        "Neon"},
       {"nrev", "NEON REV", "2010 - GRIDRUNNER REVOLUTION", "JEFF MINTER - LLAMASOFT",
        "NEON'S PC ENGINE: GRIDRUNNER REVOLUTION'S 113 SCENES, ALONE",
@@ -212,6 +222,14 @@ const std::vector<Prog>& Progs() {
       {"more", "ALSO BY LLAMASOFT", "JEFF MINTER'S GAMES ON STEAM", "AND OUR OTHER REMASTERED COLLECTIONS",
        "", {}, "", nullptr, {}, "", nullptr},
   };
+#ifndef _WIN32
+  // Neon Rev is a Windows mod for a Windows game (Gridrunner Revolution's d3d9.dll): not in the macOS port's list
+  static const bool trimmed = [] {
+    std::erase_if(p, [](const Prog& g) { return std::string(g.id) == "nrev"; });
+    return true;
+  }();
+  (void)trimmed;
+#endif
   return p;
 }
 
@@ -256,8 +274,22 @@ constexpr int kMoreFirstOurs = 7;
 // Running under Wine / Proton (the Steam Deck): ntdll exports wine_get_version. LAUNCHER_FAKE_WINE=1: act so on
 // Windows (tests).
 bool UnderWine() {
+#ifdef _WIN32
   HMODULE nt = GetModuleHandleW(L"ntdll.dll");
   return (nt && GetProcAddress(nt, "wine_get_version") != nullptr) || std::getenv("LAUNCHER_FAKE_WINE") != nullptr;
+#else
+  return false;
+#endif
+}
+
+// A program's file / folder as Progs() names it (Windows style: "..\\x\\y.exe"), as this system names it: macOS
+// builds have no .exe and use '/'.
+fs::path NativeName(std::string s) {
+#ifndef _WIN32
+  for (auto& c : s) if (c == '\\') c = '/';
+  if (s.size() > 4 && s.compare(s.size() - 4, 4, ".exe") == 0) s.resize(s.size() - 4);
+#endif
+  return fs::path(s);
 }
 
 // ---- Steam (add to Steam / its library art: steam_shortcut.h; the Tempest Collection's launcher.cpp helpers) ----
@@ -272,6 +304,7 @@ fs::path HostPath(std::string p) {
 // Steam's own folders: Windows Steam's (registry), and under Proton the real Steam client's, which Steam passes to
 // every Proton game (a non-Steam shortcut too) as STEAM_COMPAT_CLIENT_INSTALL_PATH (a Linux path).
 // LAUNCHER_NO_REGISTRY=1 skips the registry (tests of the Deck path on Windows).
+#ifdef _WIN32
 std::vector<fs::path> SteamRoots() {
   std::vector<fs::path> roots;
   if (const char* p = std::getenv("STEAM_COMPAT_CLIENT_INSTALL_PATH"); p && *p) roots.push_back(HostPath(p));
@@ -400,6 +433,16 @@ std::string SteamLaunchOptions(const char* app) {
   }
   return any_config ? "" : "?";
 }
+#else
+// macOS: no Add to Steam yet (the menu entry stays hidden: no Steam roots); store pages open in the browser.
+bool LinuxProcessRunning(const wchar_t*) { return false; }
+std::string SteamLaunchOptions(const char*) { return "?"; }
+std::vector<fs::path> SteamRoots() { return {}; }
+fs::path SteamExePath() { return {}; }
+HANDLE FindProcess(const wchar_t*) { return nullptr; }
+bool RunDetached(const fs::path&, const std::wstring&) { return false; }
+bool SteamThere() { return false; }
+#endif
 
 struct Game {
   const Prog* prog;
@@ -535,8 +578,9 @@ bool FindUp(const fs::path& base, const std::vector<std::string>& names) {
   fs::path d = base;
   std::error_code ec;
   for (int up = 0; up < 4; ++up, d = d.parent_path()) {
-    for (const std::string& n : names)
-      for (const fs::path& p : {d / n, d / "game" / n, d / "Private" / n, d / "Private" / "Antic Colourspace" / n})
+    for (const std::string& name : names)
+      for (const fs::path n = NativeName(name);   // ("Colourspace ST\\x.msa": a folder on macOS too)
+           const fs::path& p : {d / n, d / "game" / n, d / "Private" / n, d / "Private" / "Antic Colourspace" / n})
         if (fs::exists(p, ec)) return true;
     if (d == d.parent_path()) break;
   }
@@ -586,6 +630,7 @@ struct DropInstall {
       std::string last_error;
       for (const Try& t : tries) {
         const fs::path out = log_dir / (t.id + "_install.txt");
+#ifdef _WIN32
         SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
         HANDLE h = CreateFileW(out.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, 0, nullptr);
         STARTUPINFOW si{sizeof(si)};
@@ -602,6 +647,16 @@ struct DropInstall {
           CloseHandle(pi.hThread);
         }
         if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+#else
+        DWORD code = DWORD(-1);
+        std::string arg;
+        for (wchar_t c : t.arg) arg += char(c);
+        if (pid_t pid = macproc::Spawn(t.exe, {arg + source.string()}, t.exe.parent_path(), out)) {
+          WaitForSingleObject(macproc::Handle(pid), ~DWORD(0));
+          GetExitCodeProcess(macproc::Handle(pid), &code);
+          CloseHandle(macproc::Handle(pid));
+        }
+#endif
         std::ifstream f(out);
         std::string line, last;
         while (std::getline(f, line))
@@ -629,8 +684,8 @@ Game Make(const Prog& p, const fs::path& base) {
   std::error_code ec;
   if (!IsSynth(p.id)) return g;   // (the Lightshow: MakeGames, from the others; ALSO BY LLAMASOFT: always ready)
   if (!p.setting) {   // ours: in its folder next to the launcher (a package), else next to it (build\)
-    g.exe = base / p.in_folder / p.exe;
-    if (!fs::exists(g.exe, ec)) g.exe = base / p.exe;
+    g.exe = base / p.in_folder / NativeName(p.exe);
+    if (!fs::exists(g.exe, ec)) g.exe = base / NativeName(p.exe);
     if (!fs::exists(g.exe, ec)) {
       g.status = std::string(p.exe) + " not found";
       g.help = {std::string("It belongs in ") + p.in_folder + "\\ next to the launcher."};
@@ -640,11 +695,11 @@ Game Make(const Prog& p, const fs::path& base) {
     const fs::path here = g.exe.parent_path();   // its core next to it; its disk there, in game\ or up the tree
     const std::string id = p.id;
     if (id == "psy") {
-      if (!fs::exists(here / "vice_x64_libretro.dll", ec)) g.help.push_back("vice_x64_libretro.dll (the C64) next to it");
+      if (!fs::exists(here / ("vice_x64_libretro" LS_CORE_EXT), ec)) g.help.push_back("vice_x64_libretro" LS_CORE_EXT " (the C64) next to it");
       if (!FindUp(here, {"Psychedelia (1984)(Llamasoft).d64", "psychedelia.d64", "psychedelia.prg"}))
         g.help.push_back("the disk: Psychedelia (1984)(Llamasoft).d64 in its game\\");
     } else if (id == "csp") {
-      if (!fs::exists(here / "atari800_libretro.dll", ec)) g.help.push_back("atari800_libretro.dll (the Atari 800) next to it");
+      if (!fs::exists(here / ("atari800_libretro" LS_CORE_EXT), ec)) g.help.push_back("atari800_libretro" LS_CORE_EXT " (the Atari 800) next to it");
       if (!FindUp(here, {"Colourspace A.atr", "colourspace.atr", "colourspace.xex"}))
         g.help.push_back("the disk: Colourspace A.atr in its game\\");
     } else if (id == "vlm") {
@@ -670,8 +725,8 @@ Game Make(const Prog& p, const fs::path& base) {
   std::vector<fs::path> tried;
   const std::string set = settings::Str(p.setting, "");
   if (!set.empty()) tried.push_back(fs::path(set));
-  tried.push_back(base / p.in_folder / p.exe);
-  for (const std::string& d : p.dev) tried.push_back((base / d).lexically_normal());
+  tried.push_back(base / p.in_folder / NativeName(p.exe));
+  for (const std::string& d : p.dev) tried.push_back((base / NativeName(d)).lexically_normal());
   for (const fs::path& t : tried)
     if (fs::exists(t, ec) && !fs::is_directory(t, ec)) {
       g.exe = t;
@@ -715,7 +770,7 @@ Game Make(const Prog& p, const fs::path& base) {
       return g;
     }
   g.status = std::string(p.exe) + " not found";
-  g.help = {std::string("Looked for it in ") + p.in_folder + "\\ next to the launcher and in " + (base / p.dev[0]).lexically_normal().string() + ";",
+  g.help = {std::string("Looked for it in ") + p.in_folder + "\\ next to the launcher and in " + (base / NativeName(p.dev[0])).lexically_normal().string() + ";",
             std::string("or set ") + p.setting + " in userdata\\launcher_settings.txt to where it is."};
   return g;
 }
@@ -730,7 +785,11 @@ std::vector<Game> MakeGames(const fs::path& base) {
     if (std::string(g.prog->id) == "show") {
       if (!lsshow::Available()) {
         g.status = "can't run on this PC";
+#ifdef _WIN32
         g.help = {"It needs Windows' window capture (Windows 10 version 2004 or later) and Direct3D 11."};
+#else
+        g.help = {"It needs a graphics renderer for its mixing."};
+#endif
       } else if (ready == 0) {
         g.status = "no light synths ready";
         g.help = {"It mixes the others: at least one of them has to be able to start."};
@@ -784,8 +843,12 @@ std::vector<lsshow::Synth> ShowPool(const std::vector<Game>& games, const fs::pa
         if (err.empty()) {
           std::ofstream(dir / "neonrev_show.txt") << config;
           const std::wstring url = std::wstring(L"steam://rungameid/") + fs::path(kRevApp).wstring();
+#ifdef _WIN32
           if (reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNOACTIVATE)) <= 32)
             err = "Steam couldn't be asked to start it";
+#else
+          err = "Neon Rev is Windows only";   // (never in the macOS list: Progs)
+#endif
         }
         if (!err.empty()) NeonRevRestore(dir);
         else std::fprintf(stderr, "show: Neon Rev: Steam asked to start Gridrunner Revolution\n");
@@ -796,14 +859,20 @@ std::vector<lsshow::Synth> ShowPool(const std::vector<Game>& games, const fs::pa
       continue;
     }
     if (id == "cst")
-      s.args = "--program=YAK.PRG --showcase --window --window-size=1280x720 --userdata=\"" + ud + "\\cst\"" + music + fit;
+      s.args = "--program=YAK.PRG --showcase --window --window-size=1280x720 --userdata=\"" + (fs::path(ud) / "cst").string() + "\"" + music + fit;
     else if (id == "trip")
-      s.args = "--program=TRIP.PRG --showcase --window --window-size=1280x720 --userdata=\"" + ud + "\\trip\"" + music + fit;
+      s.args = "--program=TRIP.PRG --showcase --window --window-size=1280x720 --userdata=\"" + (fs::path(ud) / "trip").string() + "\"" + music + fit;
     else if (id == "neon") {
       // Render resolution (setting show_neon_res, 2026-11-24: no low-res Neon on a powerful PC): "neon" = as
       // Neon's own menu says (its render_scale; auto = the largest whole multiple the screen holds), else 1-3x.
       // (Was always 1x.)
+#ifdef __APPLE__
+      // macOS: 1x unless chosen - the show reads Neon's every frame back (show_frames), and at 2x that cost it
+      // 60 -> 42 fps on an M4 Pro
+      const std::string res = settings::Str("show_neon_res", "1");
+#else
       const std::string res = settings::Str("show_neon_res", "neon");
+#endif
       const std::string scale = res == "1" || res == "2" || res == "3" ? " --resolution_scale=" + res : "";
       // The viewer's sticks are Neon's own camera (2026-11-24): a build that knows --neon_show_pad gets them in its
       // pad 1 record; it stays non-interactive (--neon_pad=0: the real pad never reaches it, buttons included).
@@ -882,6 +951,7 @@ std::vector<lsview::Entry> ViewEntries(const std::vector<Game>& games) {
   return out;
 }
 
+#ifdef _WIN32
 // A process's visible top-level window, if it has one yet.
 HWND FindProcessWindow(DWORD pid) {
   struct Want { DWORD pid; HWND hwnd; } want{pid, nullptr};
@@ -978,6 +1048,19 @@ HANDLE NewestProcess(const fs::path& exe) {
   CloseHandle(snap);
   return best;
 }
+#else
+// macOS: the child program activates itself (SDL); the launcher raises its own window with SDL_RaiseWindow.
+HWND FindProcessWindow(DWORD) { return nullptr; }
+bool ForceForeground(HWND me) {
+  if (me) SDL_RaiseWindow(static_cast<SDL_Window*>(me));
+  return GetForegroundWindow() == me;
+}
+HANDLE StartProgram(const fs::path& exe, const std::string& args) {
+  return macproc::Handle(macproc::Spawn(exe, macproc::SplitArgs(args), exe.parent_path()));
+}
+constexpr DWORD kRestartedCode = 75;
+HANDLE NewestProcess(const fs::path&) { return nullptr; }   // (Neon's restart: not on macOS yet)
+#endif
 
 // The first open pad (the settings menu reads its held buttons).
 SDL_Gamepad* FirstPad() {
@@ -1053,8 +1136,10 @@ int main(int argc, char** argv) {
     }
   }
   // The Lightshow's window capture (C++/WinRT) wants a multi-threaded apartment, before SDL touches COM.
+#ifdef _WIN32
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   SetProcessDPIAware();
+#endif
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
     std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
     return 1;
@@ -1070,7 +1155,11 @@ int main(int argc, char** argv) {
   SDL_SetHint(SDL_HINT_RENDER_DIRECT3D_THREADSAFE, "1");
   SDL_Window* win =
       SDL_CreateWindow("Lightsynth Collection", 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+#ifdef _WIN32
   SDL_Renderer* ren = win ? SDL_CreateRenderer(win, "direct3d11") : nullptr;
+#else
+  SDL_Renderer* ren = win ? SDL_CreateRenderer(win, nullptr) : nullptr;   // (Metal; the Lightshow mixes on it too)
+#endif
   if (ren) lsshow::Init(ren);
   else if (win) ren = SDL_CreateRenderer(win, nullptr);
   if (!ren) {
@@ -1321,9 +1410,13 @@ int main(int argc, char** argv) {
 
   // ---- Steam: add the collection as a non-Steam game with its library art (the settings menu, or the key S; the
   // Tempest Collection's Y - here Y is the manual). In Steam already (always on the Deck): the art only. ----
+#ifdef _WIN32
   wchar_t self_buf[MAX_PATH] = {};
   GetModuleFileNameW(nullptr, self_buf, MAX_PATH);
   const fs::path self_exe(self_buf);
+#else
+  const fs::path self_exe = fs::path(argv[0]);
+#endif
   const fs::path steam_art = fs::exists(base / "steam_art") ? base / "steam_art" : base / ".." / "Art" / "steam";
   steamsc::Shortcut shortcut = steamsc::Find(SteamRoots(), self_exe.filename().wstring());
   uint64_t steam_confirm_until = 0;   // "choose it again" (Steam is running and has to close)
@@ -1420,8 +1513,13 @@ int main(int argc, char** argv) {
   if (menu_test) menu::Open(true);
   if (autostart >= 0 && autostart < int(games.size())) start(autostart);
 
+#ifdef _WIN32
   HWND me = static_cast<HWND>(
       SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+#else
+  HWND me = win;
+  macproc::g_me = win;
+#endif
   // After a program exits: keep taking the front back for a few seconds, until we have held it for a moment.
   uint64_t reclaim_until = 0, reclaim_last = 0, front_since = 0;
   if (show_now)

@@ -14,8 +14,12 @@
 #include <atomic>
 #include <string>
 
+#ifdef _WIN32
 #include <windows.h>
 #include <xinput.h>
+#else
+#include <SDL3/SDL.h>   // (the macOS port: the menu reads pads and keys through SDL)
+#endif
 
 
 namespace neon_menu {
@@ -30,6 +34,7 @@ std::atomic<uint64_t> g_closed_at{0};
 std::string g_started_scale, g_started_gpu;
 uint64_t g_restart_at = 0;   // a restart asked for (after the toast has shown)
 
+#ifdef _WIN32
 // The host's XInput (pad 1 = the first connected), loaded once; the guest's pads are the SDK's.
 using XInputGetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 XInputGetStateFn XInputGet() {
@@ -78,6 +83,42 @@ lsmenu::Nav ReadNav() {
   }
   return n;
 }
+#else
+// macOS: the first SDL gamepad and the keyboard while our window has the focus - the same mapping.
+lsmenu::Nav ReadNav() {
+  lsmenu::Nav n;
+  int count = 0;
+  if (SDL_JoystickID* ids = SDL_GetGamepads(&count)) {
+    for (int i = 0; i < count; ++i) {
+      SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
+      if (!pad) pad = SDL_OpenGamepad(ids[i]);   // (stays open: the SDK's input driver shares it)
+      if (!pad) continue;
+      auto b = [pad](SDL_GamepadButton k) { return SDL_GetGamepadButton(pad, k); };
+      const int lx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX), ly = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
+      n.up = b(SDL_GAMEPAD_BUTTON_DPAD_UP) || ly < -20000;   // (SDL: down is positive)
+      n.down = b(SDL_GAMEPAD_BUTTON_DPAD_DOWN) || ly > 20000;
+      n.left = b(SDL_GAMEPAD_BUTTON_DPAD_LEFT) || lx < -20000;
+      n.right = b(SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || lx > 20000;
+      n.ok = b(SDL_GAMEPAD_BUTTON_SOUTH);
+      n.back = b(SDL_GAMEPAD_BUTTON_EAST) || b(SDL_GAMEPAD_BUTTON_BACK);
+      n.cancel = b(SDL_GAMEPAD_BUTTON_BACK);
+      break;
+    }
+    SDL_free(ids);
+  }
+  if (SDL_GetKeyboardFocus()) {
+    const bool* k = SDL_GetKeyboardState(nullptr);
+    n.up |= k[SDL_SCANCODE_UP];
+    n.down |= k[SDL_SCANCODE_DOWN];
+    n.left |= k[SDL_SCANCODE_LEFT];
+    n.right |= k[SDL_SCANCODE_RIGHT];
+    n.ok |= k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_Z];
+    n.back |= k[SDL_SCANCODE_ESCAPE] || k[SDL_SCANCODE_BACKSPACE];
+    n.cancel |= k[SDL_SCANCODE_ESCAPE];
+  }
+  return n;
+}
+#endif
 
 // After a change: the live settings now, the restart ones asked for.
 void ApplyChanges(uint64_t now) {
@@ -94,7 +135,7 @@ void ApplyChanges(uint64_t now) {
     if (g_host.set_readout) g_host.set_readout(r == "1");
   }
   if (!g_restart_at && (neon_settings::Str("render_scale", "auto") != g_started_scale ||
-                        neon_settings::Str("gpu", "d3d12") != g_started_gpu)) {
+                        neon_settings::Str("gpu", neon_settings::kDefaultGpu) != g_started_gpu)) {
     lsmenu::Toast("Restarting Neon with the new setting...", now);
     g_restart_at = now + 900000000ull;
   }
@@ -146,7 +187,7 @@ class MenuDialog : public rex::ui::ImGuiDialog {
 void Install(bool from_launcher, Host host) {
   g_host = std::move(host);
   g_started_scale = neon_settings::Str("render_scale", "auto");
-  g_started_gpu = neon_settings::Str("gpu", "d3d12");
+  g_started_gpu = neon_settings::Str("gpu", neon_settings::kDefaultGpu);
   lsmenu::SetAccent(80 / 255.f, 200 / 255.f, 1.f);   // the dashboard's blue (the launcher's Neon colour)
   lsmenu::SetPausedNote(false);                     // the light show goes on behind the menu
   lsmenu::SetFullscreenQuery([] { return g_host.is_fullscreen && g_host.is_fullscreen(); });
@@ -173,7 +214,11 @@ void Install(bool from_launcher, Host host) {
   p.Choice("Render resolution", "render_scale", {"auto", "1", "2", "3", "4"},
            {"Auto (fits the screen)", "720p (1x)", "1440p (2x)", "4K (3x)", "5K (4x)"});
   p.Choice("VSync", "vsync", {"1", "0"}, {"On", "Off"});
+#ifdef __APPLE__
+  p.Choice("Graphics API", "gpu", {"vulkan"}, {"Vulkan (Metal)"});
+#else
   p.Choice("Graphics API", "gpu", {"d3d12", "vulkan"}, {"Direct3D 12", "Vulkan"});
+#endif
   p.Info("Resolution and API", "Neon restarts to change them");
   p.Header("");
   p.Button(from_launcher ? "Return to launcher" : "Quit Neon", lsmenu::kQuit, true);

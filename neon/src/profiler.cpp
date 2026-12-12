@@ -23,11 +23,12 @@
 #include <utility>
 #include <vector>
 
-#include <windows.h>
-#include <tlhelp32.h>
-
 REXCVAR_DEFINE_BOOL(neon_profile, false, "Neon",
                     "Sample where the main, GPU and UI threads spend their time and log it every 10 s (diagnostics)");
+
+#ifdef _WIN32
+#include <windows.h>
+#include <tlhelp32.h>
 
 namespace {
 
@@ -422,3 +423,11 @@ void ProfilerMaybeStart() {
   REXLOG_INFO("profiler: starting");
   std::thread(SamplerThread).detach();
 }
+#else
+// macOS (the port): the sampler is Windows-only (thread suspension + Windows unwinding).
+void ProfilerNoteWorkerThread() {}
+void ProfilerNoteUiThread() {}
+void ProfilerMaybeStart() {
+  if (REXCVAR_GET(neon_profile)) REXLOG_WARN("profiler: --neon_profile is Windows-only");
+}
+#endif

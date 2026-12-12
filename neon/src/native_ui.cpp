@@ -17,7 +17,13 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <crt_externs.h>   // (the macOS port: _NSGetArgv for the restart)
+#include <mach-o/dyld.h>
+#include <unistd.h>
+#endif
 
 namespace native_ui {
 namespace {
@@ -62,6 +68,16 @@ uint64_t Now() { return SDL_GetTicksNS(); }
 // process (a setting that applies only at start changed).
 void Restart() {
   REXLOG_INFO("neon: restarting for the new settings");
+#ifndef _WIN32
+  // macOS: the same program and arguments in this process (exec keeps the process id, so the launcher, waiting on
+  // it, just goes on waiting)
+  char path[4096] = {};
+  uint32_t size = sizeof path;
+  rex::FlushLogging();
+  if (_NSGetExecutablePath(path, &size) == 0) execv(path, *_NSGetArgv());
+  REXLOG_ERROR("neon: restart failed");
+  return;
+#else
   wchar_t exe[MAX_PATH] = {};
   GetModuleFileNameW(nullptr, exe, MAX_PATH);
   std::wstring cmd = GetCommandLineW();
@@ -77,6 +93,7 @@ void Restart() {
   CloseHandle(pi.hProcess);
   rex::FlushLogging();
   TerminateProcess(GetCurrentProcess(), 75);
+#endif
 }
 
 // After a menu change: the live settings now, a restart for the render resolution.
@@ -240,8 +257,12 @@ void Dropped(const std::filesystem::path& path) {
 
 void PickMusic(bool folder) {
   if (g_picker_open.exchange(true)) return;
+#ifdef _WIN32
   void* owner = SDL_GetPointerProperty(SDL_GetWindowProperties(g_host.window), SDL_PROP_WINDOW_WIN32_HWND_POINTER,
                                        nullptr);
+#else
+  void* owner = nullptr;
+#endif
   std::thread([owner, folder] {
     std::vector<std::filesystem::path> chosen = neon_picker::PickMusic(owner, folder);
     g_picker_open = false;

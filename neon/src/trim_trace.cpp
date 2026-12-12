@@ -22,7 +22,11 @@
 #include <string>
 #include <unordered_map>
 
+#ifdef _WIN32
 #include <windows.h>
+#elif defined(NEON_TRIMMED)
+#error "the trimmed build's safety net patches x86 trampolines: Windows only (build the whole dashboard on macOS)"
+#endif
 
 REXCVAR_DEFINE_STRING(neon_trace_calls, "", "Neon",
                       "Tests (trimming): append every function first called through a pointer to this file");
@@ -74,6 +78,11 @@ void NeonTraceMark(const char* text) {
 namespace {
 
 void Install(uint8_t* base) {
+#ifndef _WIN32
+  (void)base;
+  REXLOG_WARN("trace: --neon_trace_calls writes x86 trampolines: Windows only");
+  return;
+#else
   const std::string path = REXCVAR_GET(neon_trace_calls);
   g_file = std::fopen(path.c_str(), "a");
   if (!g_file) {
@@ -107,6 +116,7 @@ void Install(uint8_t* base) {
   }
   FlushInstructionCache(GetCurrentProcess(), code, count * kStub);
   REXLOG_INFO("trace: {} of {} functions traced through their dispatch slots, to {}", installed, count, path);
+#endif
 }
 
 #ifdef NEON_TRIMMED
