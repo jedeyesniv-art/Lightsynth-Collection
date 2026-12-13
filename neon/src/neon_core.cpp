@@ -10,8 +10,17 @@
 #include <fstream>
 #include <iterator>
 
+#ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
+#else   // the macOS port: CommonCrypto's SHA-256, /usr/bin/tar for zips
+#include <CommonCrypto/CommonDigest.h>
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char** environ;
+#endif
 
 #ifdef NEON_TRIMMED
 extern "C" const uint32_t kNeonKeep[];
@@ -54,6 +63,7 @@ bool WriteFile(const std::filesystem::path& path, const std::vector<uint8_t>& da
   return !ec;
 }
 
+#ifdef _WIN32
 // Runs a program hidden and waits; its output goes to output_file.
 DWORD RunHidden(std::wstring command, const std::filesystem::path& output_file) {
   SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
@@ -80,13 +90,46 @@ std::wstring Tar() {
   return std::wstring(L"\"") + dir + L"\\tar.exe\"";
 }
 
+// tar -tf <zip> / tar -xf <zip> -C <dir> <member>, output to output_file; its exit code.
+int RunTar(const std::filesystem::path& zip, const std::filesystem::path& into, const std::string& member,
+           const std::filesystem::path& output_file) {
+  if (into.empty()) return int(RunHidden(Tar() + L" -tf \"" + zip.wstring() + L"\"", output_file));
+  const std::wstring m = std::filesystem::path(std::u8string(member.begin(), member.end())).wstring();
+  return int(RunHidden(Tar() + L" -xf \"" + zip.wstring() + L"\" -C \"" + into.wstring() + L"\" \"" + m + L"\"",
+                       output_file));
+}
+#else
+int RunTar(const std::filesystem::path& zip, const std::filesystem::path& into, const std::string& member,
+           const std::filesystem::path& output_file) {
+  std::vector<std::string> args = {"/usr/bin/tar"};
+  if (into.empty()) args.insert(args.end(), {"-tf", zip.string()});
+  else args.insert(args.end(), {"-xf", zip.string(), "-C", into.string(), member});
+  std::vector<char*> argv;
+  for (auto& a : args) argv.push_back(a.data());
+  argv.push_back(nullptr);
+  posix_spawn_file_actions_t fa;
+  posix_spawn_file_actions_init(&fa);
+  posix_spawn_file_actions_addopen(&fa, 1, output_file.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  posix_spawn_file_actions_adddup2(&fa, 1, 2);
+  pid_t pid = 0;
+  int status = -1;
+  if (posix_spawn(&pid, argv[0], &fa, nullptr, argv.data(), environ) == 0) waitpid(pid, &status, 0);
+  posix_spawn_file_actions_destroy(&fa);
+  return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+#endif
+
 }  // namespace
 
 std::string Sha256Hex(const uint8_t* data, size_t size) {
   uint8_t hash[32] = {};
+#ifdef _WIN32
   if (!BCRYPT_SUCCESS(BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, const_cast<PUCHAR>(data), ULONG(size), hash,
                                  sizeof(hash))))
     return {};
+#else
+  CC_SHA256(data, CC_LONG(size), hash);
+#endif
   std::string hex;
   for (uint8_t b : hash) hex += fmt::format("{:02x}", b);
   return hex;
@@ -214,12 +257,16 @@ std::string Install(const std::filesystem::path& source, const std::filesystem::
   }
   if (head == std::vector<uint8_t>{'P', 'K', 3, 4}) {
     // a zip: list it, try every member called dash.xex (the right one passes the check)
+#ifdef _WIN32
     wchar_t temp_root[MAX_PATH];
     GetTempPathW(MAX_PATH, temp_root);
     const auto temp = std::filesystem::path(temp_root) / fmt::format("neon_install_{}", GetCurrentProcessId());
+#else
+    const auto temp = std::filesystem::temp_directory_path(ec) / fmt::format("neon_install_{}", int(getpid()));
+#endif
     std::filesystem::create_directories(temp, ec);
     const auto listing = temp / "list.txt";
-    if (RunHidden(Tar() + L" -tf \"" + source.wstring() + L"\"", listing) != 0) {
+    if (RunTar(source, {}, {}, listing) != 0) {
       std::filesystem::remove_all(temp, ec);
       return "couldn't read the zip";
     }
@@ -232,10 +279,7 @@ std::string Install(const std::filesystem::path& source, const std::filesystem::
       std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return char(tolower(c)); });
       if (lower.size() < 8 || lower.compare(lower.size() - 8, 8, "dash.xex") != 0) continue;
       if (lower.size() > 8 && lower[lower.size() - 9] != '/') continue;  // not "$flash_dash.xex"
-      const std::wstring member = std::filesystem::path(std::u8string(line.begin(), line.end())).wstring();
-      if (RunHidden(Tar() + L" -xf \"" + source.wstring() + L"\" -C \"" + temp.wstring() + L"\" \"" + member + L"\"",
-                    temp / "x.txt") != 0)
-        continue;
+      if (RunTar(source, temp, line, temp / "x.txt") != 0) continue;
       if (ReadFile(temp / std::filesystem::path(std::u8string(line.begin(), line.end())), dash) &&
           Sha256Hex(dash.data(), dash.size()) == kDashSha256)
         done = true;

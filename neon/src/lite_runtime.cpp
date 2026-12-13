@@ -25,8 +25,17 @@
 #include <unordered_map>
 #include <vector>
 
+#ifdef _WIN32
 #include <immintrin.h>
 #include <windows.h>
+#else   // the macOS port (Apple silicon)
+#include <SDL3/SDL.h>
+#include <mach-o/dyld.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#define _byteswap_ulong __builtin_bswap32
+#define _byteswap_ushort __builtin_bswap16
+#endif
 
 extern const rex::PPCImageInfo PPCImageConfig;
 
@@ -45,6 +54,7 @@ constexpr uint32_t kMxcsr = 0x1F80;
 
 uint8_t* g_base = nullptr;
 
+#ifdef _WIN32
 std::filesystem::path ExeDir() {
   wchar_t path[MAX_PATH];
   const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
@@ -54,6 +64,17 @@ std::filesystem::path ExeDir() {
 bool Commit(uint32_t address, uint32_t size) {
   return VirtualAlloc(g_base + address, size, MEM_COMMIT, PAGE_READWRITE) != nullptr;
 }
+#else
+std::filesystem::path ExeDir() {
+  char path[4096];
+  uint32_t n = sizeof path;
+  if (_NSGetExecutablePath(path, &n) != 0) return std::filesystem::current_path();
+  return std::filesystem::weakly_canonical(path).parent_path();
+}
+
+// The 4 GB is mapped readable and writable at once (Load): macOS backs pages only when touched, zeroed.
+bool Commit(uint32_t, uint32_t) { return g_base != nullptr; }
+#endif
 
 uint32_t Load32(uint32_t a) { return _byteswap_ulong(*reinterpret_cast<uint32_t*>(g_base + a)); }
 void Store32(uint32_t a, uint32_t v) { *reinterpret_cast<uint32_t*>(g_base + a) = _byteswap_ulong(v); }
@@ -61,11 +82,16 @@ void Store32(uint32_t a, uint32_t v) { *reinterpret_cast<uint32_t*>(g_base + a) 
 [[noreturn]] void Stop(const std::string& text) {
   REXLOG_ERROR("{}", text);
   rex::FlushLogging();
+#ifdef _WIN32
   if (REXCVAR_GET(neon_exit_after) <= 0) {
     const std::wstring w = std::filesystem::path(std::u8string(text.begin(), text.end())).wstring();
     MessageBoxW(nullptr, w.c_str(), L"Neon", MB_OK | MB_ICONERROR);
   }
   TerminateProcess(GetCurrentProcess(), 3);
+#else
+  if (REXCVAR_GET(neon_exit_after) <= 0) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Neon", text.c_str(), nullptr);
+  _exit(3);
+#endif
   for (;;) {}
 }
 
@@ -83,7 +109,11 @@ FILE* LogFile() {
     path = ExeDir() / "logs" / "neon.log";
     std::filesystem::rename(path, ExeDir() / "logs" / "neon.previous.log", ec);   // (the run before, kept)
   }
+#ifdef _WIN32
   g_log = _wfopen(path.wstring().c_str(), L"w");
+#else
+  g_log = std::fopen(path.c_str(), "w");
+#endif
   return g_log;
 }
 
@@ -169,11 +199,22 @@ void Log(Level level, std::string_view text) {
   std::lock_guard lock(g_log_mutex);
   FILE* f = LogFile();
   if (!f) return;
+#ifdef _WIN32
   SYSTEMTIME t;
   GetLocalTime(&t);
   std::fprintf(f, "[%04d-%02d-%02d %02d:%02d:%02d.%03d] [%s] [core] [t%lu] %.*s\n", t.wYear, t.wMonth, t.wDay,
                t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, names[int(level)], GetCurrentThreadId(),
                int(text.size()), text.data());
+#else
+  const auto now = std::chrono::system_clock::now();
+  const std::time_t secs = std::chrono::system_clock::to_time_t(now);
+  std::tm t{};
+  localtime_r(&secs, &t);
+  const int ms = int(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000);
+  std::fprintf(f, "[%04d-%02d-%02d %02d:%02d:%02d.%03d] [%s] [core] [t%lu] %.*s\n", t.tm_year + 1900, t.tm_mon + 1,
+               t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec, ms, names[int(level)], (unsigned long)SDL_GetCurrentThreadID(),
+               int(text.size()), text.data());
+#endif
   std::fflush(f);   // (every line: the Lightshow ends Neon by terminating it; Neon logs little)
 }
 
@@ -242,6 +283,11 @@ PPCFunc* ResolveIndirect(uint32_t address) {
 }
 
 uint64_t TimeBase() {
+#ifndef _WIN32
+  using clock = std::chrono::steady_clock;
+  static const clock::time_point t0 = clock::now();
+  return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(clock::now() - t0).count() / 20);   // 50 MHz
+#else
   static const double scale = [] {
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
@@ -250,6 +296,7 @@ uint64_t TimeBase() {
   LARGE_INTEGER c;
   QueryPerformanceCounter(&c);
   return uint64_t(double(c.QuadPart) * scale);
+#endif
 }
 
 std::recursive_mutex& GlobalMutex() {
@@ -269,7 +316,12 @@ uint8_t* Base() { return g_base; }
 
 std::string Load(const std::string& xex_path) {
   const rex::PPCImageInfo& image = PPCImageConfig;
+#ifdef _WIN32
   g_base = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x100000000ull, MEM_RESERVE, PAGE_READWRITE));
+#else
+  void* m = mmap(nullptr, 0x100000000ull, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+  g_base = m == MAP_FAILED ? nullptr : static_cast<uint8_t*>(m);
+#endif
   if (!g_base) return "no address space for the guest's 4 GB";
 
   // neon_core.xex (or dash.xex): the image is stored as {data, zeros} runs ("basic compression", uncompressed)
@@ -315,11 +367,17 @@ void Start(PPCFunc* entry) {
   std::thread([entry] {
     PPCContext ctx{};
     ctx.fpscr.InitHost();
+#if defined(__x86_64__) || defined(_M_X64)
     ctx.fpscr.csr = kMxcsr;
     ctx.fpscr.setcsr(kMxcsr);
+#endif   // (ARM: InitHost's FPCR - round to nearest, no flush-to-zero, exceptions untrapped - is the same mode)
     ctx.r1.u64 = kStackBase + kStackSize - 0x100;
     ctx.r13.u64 = kPcr;
+#ifdef _WIN32
     REXLOG_INFO("lite: Neon's thread, host MXCSR {:08X}", _mm_getcsr());
+#else
+    REXLOG_INFO("lite: Neon's thread, host FPCR {:08X}", ctx.fpscr.getcsr());
+#endif
     entry(ctx, g_base);
   }).detach();
 }

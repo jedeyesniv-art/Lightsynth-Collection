@@ -33,7 +33,13 @@ REX_EXTERN(sub_920A5210);   // the dashboard's main(): our hook (native_driver.c
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
 #include <windows.h>
+#else   // the macOS port
+#include <mach-o/dyld.h>
+#include <unistd.h>
+#include "../../src/show_frames.h"   // (the collection's: the macOS Lightshow's frames)
+#endif
 
 #include "audio.h"
 #include "native.h"
@@ -54,15 +60,25 @@ REXCVAR_DEFINE_STRING(neon_showcase_pos, "", "Neon", "X,Y: the Lightsynth Collec
 REXCVAR_DEFINE_STRING(neon_install, "", "Neon", "Install the dashboard file from this dash.xex (or a zip holding it) into game\\ next to neon.exe and quit: exit code 0 = done, 2 = not");
 REXCVAR_DEFINE_INT32(neon_dump_frame, -1, "Neon", "Tests: log every command of the frame played as this number (nd3d)");
 REXCVAR_DEFINE_INT32(neon_menu_frame, -1, "Neon", "Tests: open the settings menu at Neon's frame N (NEON_MENU_ALL=1: every section open)");
+#ifndef _WIN32
+REXCVAR_DEFINE_STRING(neon_show_frames, "", "Neon", "macOS: the Lightshow's shared memory block for this window's frames (show_frames.h); empty = none");
+#endif
 REXCVAR_DEFINE_STRING(neon_shot, "", "Neon", "Tests: F:<file.bmp>[,F:<file.bmp>...] - the window after Neon's frame F, saved; quits after the last");
 
 namespace {
 
 // (not rex::filesystem::GetExecutableFolder: it aborts outside the SDK's own app start-up)
 std::filesystem::path ExeDir() {
+#ifdef _WIN32
   wchar_t path[MAX_PATH * 4] = {};
   GetModuleFileNameW(nullptr, path, DWORD(std::size(path)));
   return std::filesystem::path(path).parent_path();
+#else
+  char path[4096] = {};
+  uint32_t n = sizeof path;
+  if (_NSGetExecutablePath(path, &n) != 0) return std::filesystem::current_path();
+  return std::filesystem::weakly_canonical(path).parent_path();
+#endif
 }
 
 // The dashboard file (neon_core::XexName()): game\ next to the exe, the exe's folder, or Private\ / Private\Neon\
@@ -123,11 +139,16 @@ void DumpFrame(const nd3d::Frame& f) {
 void Fail(const std::string& text) {
   REXLOG_ERROR("{}", text);
   rex::FlushLogging();
+#ifdef _WIN32
   if (REXCVAR_GET(neon_exit_after) <= 0) {
     const std::wstring w = std::filesystem::path(std::u8string(text.begin(), text.end())).wstring();
     MessageBoxW(nullptr, w.c_str(), L"Neon", MB_OK | MB_ICONERROR);
   }
   TerminateProcess(GetCurrentProcess(), 1);
+#else
+  if (REXCVAR_GET(neon_exit_after) <= 0) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Neon", text.c_str(), nullptr);
+  _exit(1);
+#endif
 }
 
 // Pad 1 = the first SDL gamepad merged with the keyboard, laid out like the pad: arrows = d-pad, WASD / IJKL =
@@ -222,6 +243,7 @@ int main(int argc, char** argv) {
   int show_x = INT_MIN, show_y = 0;
   std::sscanf(REXCVAR_GET(neon_showcase_pos).c_str(), "%d,%d", &show_x, &show_y);
   const bool placed = show_x != INT_MIN;
+#ifdef _WIN32
   SDL_Window* win = SDL_CreateWindow("Neon", std::max(320, REXCVAR_GET(window_width)),
                                      std::max(180, REXCVAR_GET(window_height)),
                                      SDL_WINDOW_RESIZABLE | (placed ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE : 0));
@@ -233,19 +255,45 @@ int main(int argc, char** argv) {
     SDL_SetWindowPosition(win, show_x, show_y);
     SDL_ShowWindow(win);
   }
+#else
+  // macOS (the Lightshow): borderless, so macOS leaves it where it is put - past the screens' edge, where it still
+  // draws at full rate; its frames reach the launcher through show_frames, not a window capture
+  SDL_Window* win = SDL_CreateWindow("Neon", std::max(320, REXCVAR_GET(window_width)),
+                                     std::max(180, REXCVAR_GET(window_height)),
+                                     placed ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE | SDL_WINDOW_BORDERLESS
+                                            : SDL_WINDOW_RESIZABLE);
+  if (!win) Fail(std::string("SDL window: ") + SDL_GetError());
+  if (placed) {
+    SDL_SetWindowPosition(win, show_x, show_y);
+    SDL_ShowWindow(win);
+  }
+  show_frames::Open(REXCVAR_GET(neon_show_frames));
+#endif
   SDL_Renderer* ren = nullptr;
   {
     SDL_PropertiesID props = SDL_CreateProperties();
     SDL_SetPointerProperty(props, SDL_PROP_RENDERER_CREATE_WINDOW_POINTER, win);
     SDL_SetStringProperty(props, SDL_PROP_RENDERER_CREATE_NAME_STRING, "gpu");
+#ifdef __APPLE__
+    SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_CREATE_GPU_SHADERS_MSL_BOOLEAN, true);
+#else
     SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_CREATE_GPU_SHADERS_DXIL_BOOLEAN, true);
+#endif
     ren = SDL_CreateRendererWithProperties(props);
     SDL_DestroyProperties(props);
   }
+#ifdef __APPLE__
+  if (!ren) Fail(std::string("Neon needs Metal (SDL's GPU renderer): ") + SDL_GetError());
+#else
   if (!ren) Fail(std::string("Neon needs Direct3D 12 (SDL's GPU renderer): ") + SDL_GetError());
+#endif
   SDL_SetRenderVSync(ren, native_ui::Vsync() ? 1 : 0);
   nrender::Renderer neon;
+#ifdef __APPLE__
+  if (!neon.Create(SDL_GetGPURendererDevice(ren))) Fail("Neon's renderer couldn't start (MSL shaders on Metal)");
+#else
   if (!neon.Create(SDL_GetGPURendererDevice(ren))) Fail("Neon's renderer couldn't start (DXIL shaders on D3D12)");
+#endif
   int scale = REXCVAR_GET(resolution_scale);
   if (scale <= 0) scale = native_ui::RenderScale();
   if (scale <= 0) {
@@ -413,6 +461,9 @@ int main(int argc, char** argv) {
       shots.erase(s);
       if (shots.empty()) run = false;
     }
+#ifndef _WIN32
+    if (show_frames::Active()) show_frames::Publish(ren);   // (the Lightshow: this frame to the launcher)
+#endif
     SDL_RenderPresent(ren);
   }
 
@@ -426,6 +477,10 @@ int main(int argc, char** argv) {
   SDL_Quit();
   REXLOG_INFO("neon: quit");
   rex::FlushLogging();
+#ifdef _WIN32
   TerminateProcess(GetCurrentProcess(), UINT(exit_code));
+#else
+  _exit(exit_code);
+#endif
   return exit_code;
 }

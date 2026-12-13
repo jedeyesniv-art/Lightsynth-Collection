@@ -3,7 +3,9 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -20,7 +22,7 @@ namespace lr {
 namespace {
 
 struct Core {
-  HMODULE dll = nullptr;
+  SDL_SharedObject* dll = nullptr;
   void (*set_environment)(retro_environment_t);
   void (*set_video_refresh)(retro_video_refresh_t);
   void (*set_audio_sample)(retro_audio_sample_t);
@@ -376,7 +378,7 @@ int16_t InputStateCb(unsigned port, unsigned device, unsigned index, unsigned id
 }
 
 template <typename T> bool Sym(T& f, const char* name) {
-  f = reinterpret_cast<T>(::GetProcAddress(g_core.dll, name));
+  f = reinterpret_cast<T>(SDL_LoadFunction(g_core.dll, name));
   return f != nullptr;
 }
 
@@ -390,18 +392,18 @@ void SetOption(const std::string& key, const std::string& value) {
 }
 
 void* CoreProc(const char* name) {
-  return g_core.dll ? reinterpret_cast<void*>(::GetProcAddress(g_core.dll, name)) : nullptr;
+  return g_core.dll ? reinterpret_cast<void*>(SDL_LoadFunction(g_core.dll, name)) : nullptr;
 }
 
 void Reset() {
   using Fn = void (*)();
-  if (auto f = reinterpret_cast<Fn>(::GetProcAddress(g_core.dll, "retro_reset"))) f();
+  if (auto f = reinterpret_cast<Fn>(SDL_LoadFunction(g_core.dll, "retro_reset"))) f();
 }
 
 bool Load(const std::string& core_dll, const std::string& game, const std::string& system_dir,
           const std::string& save_dir, std::string* err) {
-  g_core.dll = LoadLibraryA(core_dll.c_str());
-  if (!g_core.dll) { *err = "can't load " + core_dll + " (error " + std::to_string(GetLastError()) + ")"; return false; }
+  g_core.dll = SDL_LoadObject(core_dll.c_str());
+  if (!g_core.dll) { *err = "can't load " + core_dll + " (" + SDL_GetError() + ")"; return false; }
   bool ok = Sym(g_core.set_environment, "retro_set_environment") &&
             Sym(g_core.set_video_refresh, "retro_set_video_refresh") &&
             Sym(g_core.set_audio_sample, "retro_set_audio_sample") &&
@@ -430,7 +432,7 @@ bool Load(const std::string& core_dll, const std::string& game, const std::strin
   g_core.get_system_av_info(&g_av);
   // A RetroPad in the first two ports, as RetroArch does (VICE / Atari800 read no joystick until told).
   using SetDevice = void (*)(unsigned, unsigned);
-  if (auto set_device = reinterpret_cast<SetDevice>(::GetProcAddress(g_core.dll, "retro_set_controller_port_device")))
+  if (auto set_device = reinterpret_cast<SetDevice>(SDL_LoadFunction(g_core.dll, "retro_set_controller_port_device")))
     for (unsigned port = 0; port < 2; ++port) set_device(port, RETRO_DEVICE_JOYPAD);
   if (g_hw_requested) {
     if (!SizeFramebuffer(int(g_av.geometry.max_width), int(g_av.geometry.max_height))) {

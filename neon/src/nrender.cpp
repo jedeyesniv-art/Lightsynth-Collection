@@ -8,8 +8,13 @@
 #include <cstdlib>
 #include <cstring>
 
+#ifdef __APPLE__   // the macOS port: Metal (tools/build_shaders_msl.py from the same HLSL)
+#include "../../src/shaders/neon_ps.msl.h"
+#include "../../src/shaders/neon_vs.msl.h"
+#else
 #include "../../src/shaders/neon_ps.dxil.h"
 #include "../../src/shaders/neon_vs.dxil.h"
+#endif
 
 namespace nrender {
 namespace {
@@ -44,8 +49,13 @@ SDL_GPUShader* Shader(SDL_GPUDevice* dev, const unsigned char* code, size_t size
   SDL_GPUShaderCreateInfo ci{};
   ci.code = code;
   ci.code_size = size;
+#ifdef __APPLE__
+  ci.entrypoint = "main0";
+  ci.format = SDL_GPU_SHADERFORMAT_MSL;
+#else
   ci.entrypoint = "main";
   ci.format = SDL_GPU_SHADERFORMAT_DXIL;
+#endif
   ci.stage = stage;
   ci.num_samplers = samplers;
   ci.num_uniform_buffers = 1;
@@ -64,9 +74,15 @@ struct PsUniforms {
 
 bool Renderer::Create(SDL_GPUDevice* dev) {
   dev_ = dev;
+#ifdef __APPLE__
+  if (!dev_ || !(SDL_GetGPUShaderFormats(dev_) & SDL_GPU_SHADERFORMAT_MSL)) return false;
+  vs_ = Shader(dev_, k_neon_vs_msl, sizeof k_neon_vs_msl, SDL_GPU_SHADERSTAGE_VERTEX, 0);
+  ps_ = Shader(dev_, k_neon_ps_msl, sizeof k_neon_ps_msl, SDL_GPU_SHADERSTAGE_FRAGMENT, 3);
+#else
   if (!dev_ || !(SDL_GetGPUShaderFormats(dev_) & SDL_GPU_SHADERFORMAT_DXIL)) return false;
   vs_ = Shader(dev_, k_neon_vs_dxil, sizeof k_neon_vs_dxil, SDL_GPU_SHADERSTAGE_VERTEX, 0);
   ps_ = Shader(dev_, k_neon_ps_dxil, sizeof k_neon_ps_dxil, SDL_GPU_SHADERSTAGE_FRAGMENT, 3);
+#endif
   if (!vs_ || !ps_) return false;
   // a 1 x 1 transparent black texture for empty stages
   SDL_GPUTextureCreateInfo ti{};

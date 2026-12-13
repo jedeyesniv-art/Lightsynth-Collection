@@ -22,7 +22,9 @@
 #include <string>
 #include <thread>
 
+#if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
+#endif
 
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
@@ -203,7 +205,9 @@ constexpr uint32_t PadHeld = 0x3C, PadPressed = 0x60;   // pad 1's record: held 
 void NeonMain(PPCContext& ctx, uint8_t* base) {
   g_base = base;
   NeonTraceMark("main");   // (--neon_trace_calls: what follows is Neon's own - Tools\reach.py)
+#if defined(__x86_64__) || defined(_M_X64)
   REXLOG_INFO("neon: main, host MXCSR {:08X}", _mm_getcsr());   // (the float mode the guest code runs in)
+#endif
   // Tests: NEON_DUMP_IMAGE=<file> saves the image as Neon's main finds it (what the dashboard's start-up wrote:
   // Tools\startup_diff.py).
   if (const char* path = std::getenv("NEON_DUMP_IMAGE"))
