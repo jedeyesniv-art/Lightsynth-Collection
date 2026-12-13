@@ -34,6 +34,8 @@ Not in the collection (yet):
   installed - 2.0.1's leftover check couldn't see the launcher from the game's Proton prefix): the launcher's marker
   kept fresh, the game followed in Linux's process list, the panel asks for the launch option. Version info 2.0.2,
   Neon Rev's DLL 1.2.2.
+- Next: the macOS port (merged 2026-12-13; below) - a Mac app beside the Windows zip, once its builds and signing
+  are settled.
 - Later: Spout output (requested by a user, to mix the collection in Resolume): one Spout sender in the
   launcher - the Lightshow's mix, and the captured window of a program started from it (the Lightshow's
   Windows.Graphics.Capture already has every synth on the GPU in D3D11) - off by default. Spout SDK: BSD 2-Clause
@@ -327,6 +329,30 @@ spinning laser star).
   quarter of Trip-A-Tron's fresh recipes; a frozen palette background (our program starts during a palette's
   colour-0 flash) fixed.
 - Next ideas: ELLIPSE bursts; more KML line art.
+
+## macOS port (merged 2026-12-13, PR #1 by Kevin Clough)
+A contributor's port to Apple silicon (macOS 14.2+), first on 1.1, rebased onto 2.0.2 at our request; squash-merged
+as 3f53b6b. All but Neon Rev (a Windows mod for a Windows game: left out of the Mac launcher's list):
+- Neon = neon_lite on Metal through SDL's GPU API (neon_ps / neon_vs: HLSL -> SPIR-V -> MSL,
+  tools/build_shaders_msl.py; guest memory one 4 GB mmap, steady_clock time base, ARM's FPCR).
+  tools/build_neon_mac.sh runs the same codegen -> trim.py -> lite.py steps as Windows (same function counts, an
+  identical neon_core.xex).
+- The VLM (vlmnative), VLM-2 (its GPU replay on Metal: effect 52 at 1280 x 720 within one 8-bit step of --hd-cpu;
+  the 152-effect sweep on Metal not yet run), Psychedelia / Colourspace (the cores as .dylib), Trip-A-Tron and
+  Colourspace ST.
+- Music: a Core Audio process tap (src/mac_audio.mm). The Lightshow: each synth's frames through shared memory
+  (src/show_frames) instead of window capture; Neon 1x in the show by default there (reading its frames back).
+- Our shaders through shader_code.h (LS_SHADER_*: DXIL on Windows, MSL on the Mac; the .msl.h beside the .dxil.h).
+- Builds: tools/build_mac.sh, tools/build_neon_mac.sh (every download pinned to a tag / commit), tools/make_mac_app.sh,
+  tools/package_mac.sh [--public] -> dist/mac/Lightsynth Collection.app (the package copied to Application Support on
+  first run, as programs write next to themselves).
+- Windows unchanged (checked before the merge: all builds clean, launcher / VLM / VLM-2 / Psychedelia / Colourspace
+  output byte-identical to 2.0.2, a Lightshow with all seven synths).
+- Open: the Mac app is built on a Mac only - Kevin asked (2026-12-13) whether he'd build each release (a separate
+  download beside the Windows zip) and whether he has a Developer ID: the app is ad-hoc signed, and another Mac
+  blocks it when downloaded without signing + notarisation. Not in a release yet.
+- Next from him: PR #2, the Lightsynth Camera (the Lightshow as a macOS camera for video calls; asked to rebase it
+  onto main after the squash).
 
 ## Shared pieces
 1. Music: Neon's analysis as one library (src/music.cpp: miniaudio WASAPI loopback, 2048 FFT, 20 log bands,
