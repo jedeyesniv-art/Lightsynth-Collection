@@ -374,6 +374,12 @@ photosensitivity work on Colourspace, the VLM's speed work and effect names, the
 dash.xex, VLM-2 native and remastered with a user-supplied firmware update, Steam shortcut + art, icons, licences,
 the public package (tools/package_collection.ps1 -Public).
 
+## From the Llamasoft Museum (2026-12-30; branch museum-ports, for the next release)
+Its copy was taken at f5ea498. Brought back: VICE's hotkeys off, Neon's controllers 2 - 4, VLM-2's shader never past its
+buffers, folders not read as files (macOS), two launcher card corrections; and Colourspace ST's empty pictures fixed
+here (it needs syncing there). Left there: the music player, the museum's link and depth views, Android, its menu look.
+Next if wanted: its src/wine_prefix (Neon Rev on the Deck without the launch option), once tried on a real Deck.
+
 ## Ideas and open questions
 - Load on low-powered PCs in the Lightshow (two synths + the mixer): smaller captures; a few slow presents when
   Neon's graphics start.

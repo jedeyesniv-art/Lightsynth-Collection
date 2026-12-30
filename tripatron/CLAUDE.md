@@ -31,6 +31,11 @@ or sent back to the original project. The collection's notes are in ..\CLAUDE.md
   along with x - SetMouseThreshold(1, 1) each frame. --showcase: the title away and a random preset at frame 40. Hint line at the top (cspace::Hint), log "colourspace: ...". Menu page (settings_menu.cpp, title
   "Colourspace ST"): coral red 255 85 95, CONTROLS (cspkeys) + KEYBOARD (cspboard, SPACE.TXT), no SOUND. Savestates
   under its own id (Context::state_id = the game's id).
+- Colourspace ST's empty pictures (2026-12-30): dim presets with a small shape or few reflections (symmetry B) left
+  next to nothing on screen, up to 13 s, in 12 of 32 runs. In full music mode cspace.cpp counts lit pixels (NearlyEmpty:
+  under 300 of 64000); 2 s of it -> Rescue: preset 3 / 5 / 7 / 10 / 18, symmetry X / V / N, shape F / H / J (log "music:
+  nearly nothing on the screen ..."). Not in silence, nor within 15 s of the player's choice or while held. After: 1 of
+  32 (3 s). Test: --headless --lumalog= over TRIP_SEED=1..16, with and without --showcase, logs\test120.wav (40 s).
 - Colourspace ST's flashes: its strobes turn colour 0 white (T 10 a second, Q once) -> the calm background is always
   on for it, and the picture shown goes through src/flash_guard.cpp (a copy of the collection's; keep alike).
   CST_RAW_STROBE=1 = the guard alone (tests). --lumalog=<file> (any program) for ..\tools\flash_check.py.

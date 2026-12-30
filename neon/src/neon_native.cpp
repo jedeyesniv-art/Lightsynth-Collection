@@ -197,6 +197,20 @@ native::Pad ReadPad(SDL_Gamepad* pad, const bool* keys, bool keyboard) {
   return p;
 }
 
+// Is controller i somebody's? From when it is used, 3 frames running, while no controller before it does the same:
+// Steam can show one controller twice, and its double would play controller 2's part along with 1's.
+bool JoinedAlone(const native::Pad pads[4], int i, int& frames) {
+  if (frames >= 3) return true;
+  uint16_t others = 0;
+  bool still = true;
+  auto over = [](const native::Pad& p, int by) {
+    return std::abs(p.lx) > by || std::abs(p.ly) > by || std::abs(p.rx) > by || std::abs(p.ry) > by;
+  };
+  for (int k = 0; k < i; ++k) others |= pads[k].buttons, still = still && !over(pads[k], 9000);
+  frames = (pads[i].buttons & ~others) || (still && over(pads[i], 20000)) ? frames + 1 : 0;
+  return frames >= 3;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -351,7 +365,8 @@ int main(int argc, char** argv) {
     }
   }
 
-  SDL_Gamepad* pad = nullptr;
+  SDL_Gamepad* held[4] = {};   // the controllers, in the order they came (one unplugged leaves its place free)
+  int alone[4] = {};           // 2 - 4: frames used by themselves (JoinedAlone)
   SDL_Texture* picture = nullptr;
   SDL_GPUTexture* picture_gpu = nullptr;
   nd3d::Frame frame;
@@ -367,9 +382,13 @@ int main(int argc, char** argv) {
     while (SDL_PollEvent(&e)) {
       switch (e.type) {
         case SDL_EVENT_QUIT: run = false; break;
-        case SDL_EVENT_GAMEPAD_ADDED: if (!pad) pad = SDL_OpenGamepad(e.gdevice.which); break;
+        case SDL_EVENT_GAMEPAD_ADDED:
+          for (int i = 0; i < 4; ++i)
+            if (!held[i]) { held[i] = SDL_OpenGamepad(e.gdevice.which), alone[i] = 0; break; }
+          break;
         case SDL_EVENT_GAMEPAD_REMOVED:
-          if (pad && SDL_GetGamepadID(pad) == e.gdevice.which) SDL_CloseGamepad(pad), pad = nullptr;
+          for (SDL_Gamepad*& p : held)
+            if (p && SDL_GetGamepadID(p) == e.gdevice.which) SDL_CloseGamepad(p), p = nullptr;
           break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED: SDL_HideCursor(); break;
         case SDL_EVENT_WINDOW_FOCUS_LOST: SDL_ShowCursor(); break;
@@ -400,10 +419,15 @@ int main(int argc, char** argv) {
     const bool focused = (SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS) != 0;
     const bool* keys = focused && !placed ? SDL_GetKeyboardState(nullptr) : nullptr;
     if (int32_t(played) == REXCVAR_GET(neon_menu_frame)) native_ui::OpenMenu();
-    if (!placed && native_ui::Update(pad, keys)) run = false;
+    if (!placed && native_ui::Update(held[0], keys)) run = false;
     native::BlockPads(native_ui::PadsBlocked());
     native::Pad pads[4];
-    pads[0] = ReadPad(placed ? nullptr : pad, keys, !placed);
+    pads[0] = ReadPad(placed ? nullptr : held[0], keys, !placed);
+    for (int i = 1; i < 4; ++i)
+      if (held[i] && !placed) {
+        pads[i] = ReadPad(held[i], nullptr, false);
+        if (!JoinedAlone(pads, i, alone[i])) pads[i] = {};
+      }
     native::SetPads(pads);
 
     // Neon's frames at 60 a second (each new one played when due; a long stall skips ahead)

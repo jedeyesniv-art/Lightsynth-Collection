@@ -18,7 +18,8 @@ Bytes ReadFile(const std::string& path) {
   FILE* f = std::fopen(path.c_str(), "rb");
   if (!f) return d;
   std::fseek(f, 0, SEEK_END);
-  d.resize(size_t(std::ftell(f)));
+  const long n = std::ftell(f);
+  d.resize(n > 0 && n < (1 << 30) ? size_t(n) : 0);   // (a folder, which only Windows refuses to open: nonsense)
   std::fseek(f, 0, SEEK_SET);
   if (std::fread(d.data(), 1, d.size(), f) != d.size()) d.clear();
   std::fclose(f);

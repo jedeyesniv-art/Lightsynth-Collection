@@ -355,6 +355,7 @@ std::map<std::string, disk::Bytes> FilesWithSaves(const Context& c) {
   std::map<std::string, disk::Bytes> files = c.disk_files;
   std::error_code ec;
   for (const auto& e : fs::directory_iterator(c.save_dir, ec)) {
+    if (!e.is_regular_file(ec)) continue;   // (a folder there: only Windows refuses to open one)
     std::string name = e.path().filename().string();
     std::transform(name.begin(), name.end(), name.begin(), ::toupper);
     std::string ext = name.size() > 4 ? name.substr(name.size() - 4) : "";

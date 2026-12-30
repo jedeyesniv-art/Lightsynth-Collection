@@ -153,6 +153,7 @@ void Start(const Host& host) {
   p.Info("Right stick", "Tumble, spin");
   p.Info("A / B held", "Effect ramps");
   p.Info("LB held", "Play controller 2's part");
+  p.Info("Controllers 2, 3, 4", "Feedback, boingy, tunnels");
   p.Info("Start", "Reset the layers");
   p.Info("Back / Esc", "This menu");
   p.Info("Keyboard", "Arrows, WASD, IJKL, Space B X Y, Q E");

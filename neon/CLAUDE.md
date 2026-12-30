@@ -215,3 +215,5 @@ same_sweep.ps1 / same_layers.ps1 + same_sheet.py / same_layers.py (native agains
     (D3D11 / SDL GPU, shaders rewritten as HLSL) - drops rexgpu-xenos.dll; --neon_dump_frame compares draw by draw.
     (2) then port the rest function by function against the state block (0x6C8D0 bytes, one pointer) - drops
     rexruntime.dll. Floats won't be bit-exact (PowerPC vs x86): pictures close, integer state exact.
+- Controllers 2 - 4 (2026-12-30, neon_native.cpp; from the Llamasoft Museum): each joins once it is used by itself for 3
+  frames (JoinedAlone: Steam can show one controller twice). Not in the Lightshow.

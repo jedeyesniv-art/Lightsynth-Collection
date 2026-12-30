@@ -49,8 +49,10 @@ float4 Put(float4 v) {
 
 float4 At(int x, int y, bool blk) {
   const int w = int(size.x), h = int(size.y);
-  if (!blk) return Unpack(SrcAt(clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)));
-  return x >= 0 && y >= 0 && x < w && y < h ? Unpack(SrcAt(y * w + x)) : black;
+  // (read inside the picture whatever is asked for: "?:" works out both its sides, and past a buffer's end Direct3D
+  // reads 0 but Vulkan may fault - the GPU hung on it in the Llamasoft Museum's Android build, 2026-12-24)
+  const float4 v = Unpack(SrcAt(uint(clamp(y, 0, h - 1)) * size.x + uint(clamp(x, 0, w - 1))));
+  return !blk || (x >= 0 && y >= 0 && x < w && y < h) ? v : black;
 }
 
 // The previous frame at canvas pixel coordinates, bilinear; beyond the canvas black (blk) or its edge continued.
@@ -105,7 +107,7 @@ void main(uint3 g : SV_GroupID, uint3 lt : SV_GroupThreadID) {
   const uint tile = g.y * size.z + g.x;
   const uint px = g.x * 16 + lt.x, py = g.y * 16 + lt.y;
   const bool inside = px < size.x && py < size.y;
-  const uint at = py * size.x + px;
+  const uint at = min(py, size.y - 1) * size.x + min(px, size.x - 1);   // (as At: never past the end)
   float4 d = inside ? Unpack(Dst.Load2(at * 8)) : float4(0, 0, 0, 0);
   const float x = geo.x + (float(px) + 0.5) * geo.z, y = geo.y + (float(py) + 0.5) * geo.w;
   const uint k0 = TileOff.Load(tile * 4), k1 = TileOff.Load((tile + 1) * 4);

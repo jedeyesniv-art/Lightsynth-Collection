@@ -88,6 +88,7 @@ int g_player_quiet = 1 << 20;     // frames since the player last moved the ligh
 uint64_t g_manual_until = 0;      // a choice of the player's own: no automatic ones until then (ticks)
 int g_pulse = 0;                  // frames the beat still holds the button
 int g_beats = 0;
+int g_dark = 0;                   // frames the picture has been nearly empty (NearlyEmpty)
 double g_music_time = 0;
 bool g_heard = false;
 
@@ -139,6 +140,31 @@ void Surprise(st::Machine* m) {
   TapLater(kSymmetries[g_symmetry].code, 25), TapLater(kShapes[g_shape].code, 30);
 }
 
+// Nearly nothing on the screen: fewer than kFewLit of its pixels lit. Some presets paint thin dark dots, and with a
+// small shape or few reflections (symmetry B most of all) next to nothing is left - for 10 s and more until a section
+// happened to change it (about one run in three, 2026-12-30).
+constexpr int kFewLit = 300;         // of 320 x 200
+constexpr int kDarkFrames = 100;     // 2 s of it: Rescue
+bool NearlyEmpty(st::Machine& m) {
+  const uint32_t* px = m.Frame();
+  const int n = m.FrameWidth() * m.FrameHeight();
+  int lit = 0;
+  for (int i = 0; i < n; ++i) lit += (px[i] & 0xC0C0C0) != 0;   // (a channel at a quarter or more)
+  return double(lit) * kW * kH < double(kFewLit) * n;
+}
+
+// The way out of an empty picture: a preset that paints brightly, one of the big shapes, a symmetry with reflections.
+void Rescue(st::Machine* m) {
+  static constexpr int kBright[] = {2, 4, 6, 9, 17};   // presets 3, 5, 7, 10, 18
+  static constexpr int kBig[] = {3, 5, 6};             // shapes F, H, J
+  static constexpr int kMirrored[] = {1, 3, 5};        // symmetries X, V, N
+  int p;
+  do p = kBright[g_rng() % 5]; while (p == g_preset);
+  g_preset = p, g_symmetry = kMirrored[g_rng() % 3], g_shape = kBig[g_rng() % 3];
+  TapKey(m, kPresets[g_preset].code);
+  TapLater(kSymmetries[g_symmetry].code, 25), TapLater(kShapes[g_shape].code, 30);
+}
+
 void CycleMusic() {
   g_music_mode = (g_music_mode + 2) % 3;   // full -> pulse -> off -> full (as the 8-bit synths)
   settings::Set("cst_music", g_music_mode);
@@ -184,7 +210,18 @@ void Music(st::Machine* m, const music::Frame& f, bool player, bool placed, int*
   if (g_lift > 0) --g_lift;
   if (f.beat) g_pulse = int((12 + 10 * f.beat_strength) * (0.4f + 0.6f * pose.paint)), ++g_beats;
   if (g_pulse > 0) --g_pulse, *buttons |= 2;
-  if (g_music_mode < 2 || SDL_GetTicks() < g_manual_until) return;
+  if (g_music_mode < 2 || SDL_GetTicks() < g_manual_until) {
+    g_dark = 0;
+    return;
+  }
+  // (a stray lit frame only takes one back: a thin picture flickers about the limit)
+  g_dark = f.silent ? 0 : NearlyEmpty(*m) ? g_dark + 1 : std::max(0, g_dark - 1);
+  if (g_dark >= kDarkFrames && !c.section) {
+    g_dark = 0;
+    Rescue(m);
+    LOG("music: nearly nothing on the screen at %.1f s: preset %s, symmetry %s, shape %s", g_music_time,
+        kPresets[g_preset].name, kSymmetries[g_symmetry].name, kShapes[g_shape].name);
+  }
   if (c.section) {
     // the starfield: in for a breakdown, out again after it
     const bool stars = c.mood == motion::kBreakdown;
@@ -273,7 +310,7 @@ void Reset() {
   g_frame = 0, g_ears = motion::Ears(), g_conductor = motion::Conductor(seed * 2654435761u + 1),
   g_hand = motion::Hand(1.5, seed);
   g_kinds = motion::Recent(2), g_lift = 0;
-  g_ax = g_ay = 0.5, g_player_quiet = 1 << 20, g_manual_until = 0, g_pulse = 0, g_beats = 0;
+  g_ax = g_ay = 0.5, g_player_quiet = 1 << 20, g_manual_until = 0, g_pulse = 0, g_beats = 0, g_dark = 0;
   g_music_time = 0, g_heard = false;
   g_music_mode = std::clamp(int(settings::Get("cst_music", 2)), 0, 2);
 }

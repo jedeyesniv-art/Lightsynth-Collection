@@ -689,6 +689,10 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   SDL's messages and a crash's module + offsets (llvm-symbolizer --obj=build_prof\vlm2.exe --relative-address). Shaders IEEE-strict (-Gis):
   with dxc's fused multiply-adds effect 2 (layer copy) drifted from the CPU's by 1% of pixels a frame; without,
   identical.
+  Never past a buffer's end (2026-12-30, from the Llamasoft Museum: "?:" works out both sides; D3D reads 0 there, Vulkan
+  hung the GPU on Android): At and the target index are clamped; the 152 effects' figures unchanged at 1280 x 720 wide.
+  Its .msl.h can be built on Windows: glslang (ENABLE_OPT=ON) + SPIRV-Cross from source - the same text as brew's.
+  Not yet run on Metal.
   Checked (vlm2test --engine --gpu --hd=WxH[:aspect]: the CPU and GPU renderers on the same commands, every picture
   compared; logs\gpusweep.sh <steps> <size> <out>): all 152 effects at 20, 60 and widescreen. At 20 a second 136 of
   152 never a pixel more than one 8-bit step off (mean |diff| <= 0.003 register units; a step = 64) - the same with
@@ -710,6 +714,9 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
 - lr_host.cpp + keyboard (SetKeys: polled RETRO_DEVICE_KEYBOARD and SET_KEYBOARD_CALLBACK events), RGB565 /
   0RGB1555 pictures, and retro_set_controller_port_device(0-1, JOYPAD) after load (without it VICE reads no
   joystick: its ports default to "none").
+- VICE's own hotkeys are off (kTitles' options: vice_mapper_reset / joyport_switch / statusbar / vkbd "---",
+  2026-12-30): End restarted the C64, right Ctrl moved the joystick to the other port. Test: --key=700:279 (End) /
+  305 (right Ctrl): --key takes RETROK numbers besides its few names.
 - Psychedelia (C64, VICE x64, PAL, joyport 2, autostart PSYCHEDE.PRG, no true drive, RetroPad mappers off): fire =
   RetroPad B. Presets: the top row ` 1-0 - = Insert Home Backspace (vice-libretro's positional map); S symmetry,
   Space pattern. Cursor 80 px/s across, 48 down (8-px cells), wraps at the edges. The play module waits for the

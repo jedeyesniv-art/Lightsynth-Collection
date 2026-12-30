@@ -94,7 +94,10 @@ const Title kTitles[] = {
      {{"vice_c64_model", "C64 PAL auto"}, {"vice_joyport", "2"}, {"vice_autostart", "enabled"},
       {"vice_drive_true_emulation", "disabled"}, {"vice_autoloadwarp", "enabled"}, {"vice_statusbar", "disabled"},
       {"vice_statusbar_startup", "disabled"}, {"vice_statusbar_messages", "disabled"},
-      {"vice_physical_keyboard_pass_through", "enabled"}, {"vice_crop", "disabled"}, {"vice_mapper_select", "---"},
+      {"vice_physical_keyboard_pass_through", "enabled"}, {"vice_crop", "disabled"},
+      // (the core's own hotkeys: End restarted the C64, right Ctrl moved the joystick to the other port)
+      {"vice_mapper_reset", "---"}, {"vice_mapper_joyport_switch", "---"}, {"vice_mapper_statusbar", "---"},
+      {"vice_mapper_vkbd", "---"}, {"vice_mapper_select", "---"},
       {"vice_mapper_start", "---"}, {"vice_mapper_a", "---"}, {"vice_mapper_x", "---"}, {"vice_mapper_y", "---"},
       {"vice_mapper_l", "---"}, {"vice_mapper_r", "---"}, {"vice_mapper_l2", "---"}, {"vice_mapper_r2", "---"},
       {"vice_mapper_l3", "---"}, {"vice_mapper_r3", "---"}, {"vice_retropad_options", "disabled"}},
