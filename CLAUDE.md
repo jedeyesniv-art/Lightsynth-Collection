@@ -692,7 +692,9 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   Never past a buffer's end (2026-12-30, from the Llamasoft Museum: "?:" works out both sides; D3D reads 0 there, Vulkan
   hung the GPU on Android): At and the target index are clamped; the 152 effects' figures unchanged at 1280 x 720 wide.
   Its .msl.h can be built on Windows: glslang (ENABLE_OPT=ON) + SPIRV-Cross from source - the same text as brew's.
-  Not yet run on Metal.
+  On Metal (Kevin Clough, 2026-12-30: M4 Pro, macOS 26.6.2, API + shader validation on): no errors; of 33 effects at
+  1280 x 720, 24 within 1/255 of the CPU, nine (15, 25, 30, 60, 90, 95, 100, 105, 125) up to 2-4 in <= 0.03% of values,
+  the same as with the shader before.
   Checked (vlm2test --engine --gpu --hd=WxH[:aspect]: the CPU and GPU renderers on the same commands, every picture
   compared; logs\gpusweep.sh <steps> <size> <out>): all 152 effects at 20, 60 and widescreen. At 20 a second 136 of
   152 never a pixel more than one 8-bit step off (mean |diff| <= 0.003 register units; a step = 64) - the same with
