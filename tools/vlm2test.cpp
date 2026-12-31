@@ -877,11 +877,13 @@ static int EngineTest(const fs::path& firmware, const fs::path& music, int effec
   if (hd_w > 0) {
     hd.Configure(hd_w, hd_h, hd_aspect);
     if (getenv("VLM2_SHARP")) hd.SetDiffuse(false);
+    if (getenv("VLM2_NEAREST")) hd.SetNearest(true), eng.SetNearest(true);   // (the feedback filter off)
     const char* steps = getenv("VLM2_HD_STEPS");
     eng.SetHd(&hd, steps ? atoi(steps) : 1);
     if (use_gpu && !gpu_time) {
       gpu.Configure(hd_w, hd_h, hd_aspect);
       if (getenv("VLM2_SHARP")) gpu.SetDiffuse(false);
+      if (getenv("VLM2_NEAREST")) gpu.SetNearest(true);
       eng.SetHdMirror(&gpu);
     }
     hd_rgba.resize(size_t(hd.Width()) * hd.Height() * 4);
@@ -890,7 +892,7 @@ static int EngineTest(const fs::path& firmware, const fs::path& music, int effec
   if (!out.empty()) fs::create_directories(out);
   const size_t frames = pcm.size() / 2, per = 800;
   const int fields = int(seconds * 60);
-  std::vector<uint8_t> rgb(size_t(vlm2::kViewW) * vlm2::kViewH * 3);
+  std::vector<uint8_t> rgb(size_t(eng.ViewW()) * eng.ViewH() * 3);
   int made = 0;
   double lum = 0;
   const DWORD t0 = GetTickCount();
@@ -972,7 +974,7 @@ static int EngineTest(const fs::path& firmware, const fs::path& music, int effec
     if (!out.empty() && made % every == 0) {
       char name[64];
       snprintf(name, sizeof name, "e%03d_%05d.bmp", eng.Effect(), made);
-      SaveRgbBmp(out / name, rgb.data(), vlm2::kViewW, vlm2::kViewH);
+      SaveRgbBmp(out / name, rgb.data(), eng.ViewW(), eng.ViewH());
       if (hd_w > 0) {
         hd.Rgba(hd_rgba.data(), hd.Width() * 4);
         for (size_t i = 0, n = size_t(hd.Width()) * hd.Height(); i < n; ++i)

@@ -17,13 +17,17 @@ struct Version {
   const char* name;
   uint32_t bank_addr;
   uint32_t bands_addr;  // the analysis' band presets (5 x 26 words)
+  bool newer;           // the 2002 renderer (Firmware::newer)
 };
-// The bank is the same 152 effects in both; only where the PE keeps it differs (Private\VLM2\README.txt).
+// The bank is the same 152 effects in both N501 ones; only where the PE keeps it differs (Private\VLM2\README.txt).
+// 3.1.43.89 (2002, the RCA DRC480N's flash dump): the same 152 in the same order, some retuned, 0-9 with a wave of
+// their own (docs/lightsynth/LIGHTSYNTH.md THE RCA'S VLM-2).
 constexpr Version kVersions[] = {
-    {"1.3.51", 0x80637EA0, 0x8066D3CC},  // N501 update, BIOS ROM 1.3.52
-    {"1.3.45", 0x80637A1C, 0x8066CF5C},  // N501 BIOS v1.2 (MoparStephen's VLM2-Nuon)
+    {"3.1.43.89", 0x8062644C, 0x806614AC, true},  // RCA DRC480N, BIOS 3.1.43.89
+    {"1.3.51", 0x80637EA0, 0x8066D3CC, false},  // N501 update, BIOS ROM 1.3.52
+    {"1.3.45", 0x80637A1C, 0x8066CF5C, false},  // N501 BIOS v1.2 (MoparStephen's VLM2-Nuon)
 };
-constexpr uint32_t kEntry = 0x805A0000;
+constexpr uint32_t kEntry = 0x805A0000, kEntryRca = 0x805A93E0;
 constexpr uint32_t kCompressed = 0x10000;
 
 bool ReadFile(const std::filesystem::path& p, std::vector<uint8_t>& out) {
@@ -78,7 +82,7 @@ bool Inflate(const uint8_t* src, size_t n, std::vector<uint8_t>& out) {
 bool IsPe(const std::vector<uint8_t>& d, size_t o) {
   if (o + 28 > d.size() || Be16(&d[o]) != 0x0120) return false;
   const uint16_t ns = Be16(&d[o + 2]), oh = Be16(&d[o + 16]);
-  return ns >= 20 && ns <= 80 && oh == 8 && Be32(&d[o + 20]) == kEntry && o + 28 + size_t(ns) * 44 <= d.size();
+  return ns >= 20 && ns <= 80 && oh == 8 && (Be32(&d[o + 20]) == kEntry || Be32(&d[o + 20]) == kEntryRca) && o + 28 + size_t(ns) * 44 <= d.size();
 }
 
 bool ParsePe(const std::vector<uint8_t>& d, size_t base, Firmware& fw) {
@@ -106,6 +110,21 @@ bool ParsePe(const std::vector<uint8_t>& d, size_t base, Firmware& fw) {
 
 }  // namespace
 
+// vlm2.dat (tools/lightsynth/vlm2_data.py): the bank and the bands alone.
+bool LoadData(const std::vector<uint8_t>& d, Firmware& fw) {
+  constexpr size_t kHead = 40;
+  if (d.size() <= kHead || Be32(&d[8]) != 1) return false;
+  const size_t bank = Be32(&d[16]), bands = Be32(&d[20]);
+  std::vector<uint8_t> all;
+  if (!Inflate(&d[kHead], d.size() - kHead, all) || bank < 0x100 || bands != 0x208 || all.size() != bank + bands) return false;
+  fw.newer = Be32(&d[12]) & 1;
+  const char* v = reinterpret_cast<const char*>(&d[24]);
+  fw.version.assign(v, strnlen(v, 16));
+  fw.bank.assign(all.begin(), all.begin() + std::ptrdiff_t(bank));
+  fw.bands.assign(all.begin() + std::ptrdiff_t(bank), all.end());
+  return true;
+}
+
 const uint8_t* Firmware::At(uint32_t addr, size_t n) const {
   for (const Section& s : sections)
     if (addr >= s.addr && uint64_t(addr) - s.addr + n <= s.bytes.size()) return &s.bytes[addr - s.addr];
@@ -116,16 +135,23 @@ bool LoadFirmware(const std::filesystem::path& file, Firmware& fw, std::string& 
   fw = Firmware{};
   std::vector<uint8_t> d;
   if (!ReadFile(file, d)) { err = "can't read the file"; return false; }
+  if (d.size() > 8 && memcmp(d.data(), "VLM2DATA", 8) == 0) {
+    if (LoadData(d, fw)) return true;
+    fw = Firmware{};
+    err = "vlm2.dat is damaged";
+    return false;
+  }
   if (d.size() > 4 && d[0] == 'P' && d[1] == 'K' && d[2] == 3 && d[3] == 4) {
     std::vector<uint8_t> inner;
     if (!FromZip(d, inner)) { err = "can't open the zip"; return false; }
     d.swap(inner);
   }
   size_t pe = SIZE_MAX;
-  if (IsPe(d, 0x60000)) pe = 0x60000;  // a flash dump
+  if (IsPe(d, 0x60000)) pe = 0x60000;  // a flash dump: the N501's
+  else if (IsPe(d, 0x50000)) pe = 0x50000;  // the RCA's
   for (size_t o = 0; pe == SIZE_MAX && o + 28 <= d.size(); o += 2)
     if (IsPe(d, o)) pe = o;
-  if (pe == SIZE_MAX) { err = "no Samsung N501 Presentation Engine in it"; return false; }
+  if (pe == SIZE_MAX) { err = "no Presentation Engine we know in it (RCA DRC480N or Samsung DVD-N501)"; return false; }
   if (!ParsePe(d, pe, fw)) { err = "the Presentation Engine in it is damaged"; return false; }
 
   for (const Section& s : fw.sections) {
@@ -146,6 +172,7 @@ bool LoadFirmware(const std::filesystem::path& file, Firmware& fw, std::string& 
   for (const Version& v : kVersions) {
     if (fw.version != v.name) continue;
     fw.bank_addr = v.bank_addr;
+    fw.newer = v.newer;
     if (const uint8_t* b = fw.At(v.bands_addr, 0x208)) fw.bands.assign(b, b + 0x208);
     for (const Section& s : fw.sections)
       if (v.bank_addr >= s.addr && v.bank_addr < s.addr + s.bytes.size())

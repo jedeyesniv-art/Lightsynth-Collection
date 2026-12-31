@@ -80,9 +80,10 @@ MB) and drop it on the launcher's window (or just its Dashboards\Blades\dash.xex
 the part Neon needs (Neon\game\neon_core.xex, 1.3 MB); nothing else from the zip is kept, and the zip can go.
 Until then Neon's panel is greyed out and the Lightshow plays without it.
 
-VLM-2 needs the Samsung DVD-N501's firmware update, which you supply: download nuon.zip from
-http://www.nuon-dome.com/n501firmware.html and drop it on the launcher's window (no need to unzip it). VLM-2 reads
-its effects straight from it (a copy goes in VLM-2\game\). Until then its panel is greyed out.
+VLM-2 comes ready to play, with the effects of its newest version known: the RCA DRC480N's, 2002. If you'd like
+Samsung's version of 2000 as well, download the DVD-N501's firmware update, nuon.zip, from
+http://www.nuon-dome.com/n501firmware.html and drop it on the launcher's window (no need to unzip it), then choose
+it in VLM-2's menu: Effects > VLM-2 from. A copy goes in VLM-2\game\.
 
 Neon Rev needs Gridrunner Revolution (Llamasoft, 2010), which you own: it is on sale on Steam (app 27810). The
 launcher finds it in your Steam libraries (elsewhere: set grrev_dir in userdata\launcher_settings.txt). Starting
@@ -129,8 +130,10 @@ In a program
   VLM: d-pad effect and bank, left stick steers the effect (VLM mode; A B X = the Jaguar's A B C), Y random, Start
   automatic changes, Back the menu.
   VLM-2: d-pad effect (up / down ten at a time), both sticks its joystick (added together: further when they agree,
-  cancelling when they don't), Y random, A / Start automatic changes, X beat detection, B remaster on / off, Back
-  the menu (resolution for slower PCs, widescreen, change timer in 10 s steps).
+  cancelling when they don't), Y random, A / Start automatic changes, X beat detection, B remaster on / off, RT
+  holds the effect, LT freezes the stick, Back the menu (resolution for slower PCs, widescreen, change timer in
+  10 s steps, the shapes the llama effects draw, the feedback filter; Easier on the eyes: less colour, less
+  brightness, dark edges - less flashing, not none).
   Colourspace ST: left stick moves the light, RT paints, R3 locks it on, right stick places the light, LB / RB
   presets, d-pad up / down symmetry, left / right shape, A surprise me, B a (soft) strobe, X extra symmetry, Y the
   next palette, LT the picture on / off, L3 the starfield, Start the music mode, Back the menu. The keyboard is
@@ -145,8 +148,8 @@ In a program
 Folders
   Psychedelia\, Colourspace\, Virtual Light Machine\, VLM-2\, Trip-A-Tron\, Neon\
                one folder per program: its exe, game\ (its disk: Psychedelia's .d64, Colourspace A.atr,
-               VirtualLightMachine.jag, Trip-A-Tron's and Colourspace ST's; VLM-2's nuon.zip and Neon's neon_core.xex once you supply
-               them),
+               VirtualLightMachine.jag, VLM-2's vlm2.dat, Trip-A-Tron's and Colourspace ST's; Neon's neon_core.xex
+               once you supply it),
                licenses\, userdata\
   Neon Rev\    d3d9.dll, copied beside the game only while Neon Rev runs (its settings, neonrev.txt, stay in the
                game's folder), + licenses\
@@ -169,4 +172,4 @@ Licences
   with the blessing of Jeff Minter and Giles. Each program's folder has its own licenses\ (Neon's third-party
   notices are in Neon\licenses\).
 
-This is a local copy: Neon's file and VLM-2's firmware in it come from your own copies. Don't share it.
+This is a local copy: Neon's file and Samsung's VLM-2 firmware in it come from your own copies. Don't share it.

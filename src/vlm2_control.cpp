@@ -175,6 +175,11 @@ void VlmBeat(Control& c, BeatState& b, int32_t level_a, int32_t level_b, int32_t
       s[0] = Div(Mul(s[0], 998), 1000);
       if (s[0] < s[4]) s[0] = s[4];
     } else if (now() - s[3] > 0) {  // a beat
+      if (b.quiet_on && b.mode && b.quiet != (b.slow <= 10)) {  // the RCA's: to the quiet effects, or back to them all
+        b.quiet = !b.quiet;
+        b.change_to = pick(pick_ctx, b.fast);
+        b.last_change = now();
+      }
       if (Div(l, s[0]) > 3) b.change = 1;
       s[0] = l;
       s[1] = now() - s[2];

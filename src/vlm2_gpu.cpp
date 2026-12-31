@@ -290,7 +290,7 @@ void HdGpu::Download(int idx, std::vector<HdPx>& out) {
   }
 }
 
-SDL_GPUTexture* HdGpu::Picture(int idx) {
+SDL_GPUTexture* HdGpu::Picture(int idx, const Tone& tone) {
   if (!w_ || !tex_) return nullptr;
   SDL_GPUCommandBuffer* cb = SDL_AcquireGPUCommandBuffer(dev_);
   SDL_GPUStorageTextureReadWriteBinding rw{};
@@ -300,8 +300,8 @@ SDL_GPUTexture* HdGpu::Picture(int idx) {
   SDL_BindGPUComputePipeline(pass, rgba_);
   SDL_GPUBuffer* b = fb_[idx];
   SDL_BindGPUComputeStorageBuffers(pass, 0, &b, 1);
-  const uint32_t u[4] = {uint32_t(w_), uint32_t(h_), 0, 0};
-  SDL_PushGPUComputeUniformData(cb, 0, u, sizeof u);
+  const struct { uint32_t w, h, pad[2]; float tone[4]; } u{uint32_t(w_), uint32_t(h_), {}, {tone.colour, tone.bright, tone.vignette, 0}};
+  SDL_PushGPUComputeUniformData(cb, 0, &u, sizeof u);
   SDL_DispatchGPUCompute(pass, Uint32((w_ + kGpuTile - 1) / kGpuTile), Uint32((h_ + kGpuTile - 1) / kGpuTile), 1);
   SDL_EndGPUComputePass(pass);
   SDL_SubmitGPUCommandBuffer(cb);

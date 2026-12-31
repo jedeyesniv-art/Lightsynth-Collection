@@ -175,13 +175,14 @@ const std::vector<Prog>& Progs() {
         "into DVD players such as Samsung's DVD-N501. Put a music CD in the player and VLM-2 turned it into light: "
         "152 effects of feedback, flowing lines, discs and warps, steered by the music's spectrum and beats, the "
         "remote choosing effects and the controller's stick playing them.",
-        "Here: VLM-2 rebuilt natively from what the player's firmware does - every effect drawn pixel for pixel as "
-        "the N501 drew it, listening to the music the PC plays - then remastered: drawn again at the screen's "
-        "resolution, 60 pictures a second and widescreen. The settings turn all that off for the Nuon's own 176 x "
-        "120 picture. It needs the player's firmware update (nuon.zip, from nuon-dome.com), which you supply.",
+        "Here: VLM-2 rebuilt natively from what the players' firmware does, with the effects of the newest one known "
+        "(the RCA DRC480N's, 2002), listening to the music the PC plays - then remastered: drawn again at the screen's "
+        "resolution, 60 pictures a second and widescreen. The settings turn all that off for the Nuon's own 352 x "
+        "240 picture. Samsung's version of 2000 is there for those who have the N501's firmware (nuon.zip).",
         "D-pad: effect (up / down ten at a time); both sticks: VLM-2's joystick, added together; Y random; A auto "
-        "change; X beat detection; B remaster on / off.",
-        "Thanks to MoparStephen's VLM2-Nuon research (github.com/MoparStephen/VLM2-Nuon)."},
+        "change; X beat detection; B remaster on / off; RT holds the effect, LT freezes the stick.",
+        "Thanks to Kitrinx, cubanismo and MoparStephen of TheHelper Discord, and to "
+        "MoparStephen's VLM2-Nuon research (github.com/MoparStephen/VLM2-Nuon)."},
        "vlm2.exe", nullptr, {}, "--from-launcher", "VLM-2"},
       {"neon", "NEON", "2005 - XBOX 360", "JEFF MINTER - LLAMASOFT FOR MICROSOFT",
        "THE XBOX 360 DASHBOARD'S LIGHT SYNTH: 100 PRESETS",
@@ -705,11 +706,11 @@ Game Make(const Prog& p, const fs::path& base) {
     } else if (id == "vlm") {
       if (!FindUp(here, {"VirtualLightMachine.jag"})) g.help.push_back("VirtualLightMachine.jag in its game\\");
     } else if (id == "vlm2") {
-      // the player's firmware update, never ours to ship (vlm2_main.cpp FindFirmware; a drop installs it as
-      // game\nuon.zip / NUON.CD / nuon.bin)
-      if (!FindUp(here, {"nuon.zip", "NUON.CD", "nuon.bin", "VLM2\\nuon.zip", "VLM2\\NUON.CD"})) {
+      // vlm2.dat, shipped (tools/vlm2_data.py); the Samsung's firmware update works as well, the user's to supply
+      // (vlm2_main.cpp FindFirmware; a drop installs it as game\nuon.zip / NUON.CD / nuon.bin)
+      if (!FindUp(here, {"vlm2.dat", "vlm2.bin", "nuon.zip", "NUON.CD", "nuon.bin", "VLM2\\vlm2.dat", "VLM2\\vlm2.bin", "VLM2\\nuon.zip", "VLM2\\NUON.CD"})) {
         g.status = "firmware needed";
-        g.help = {"VLM-2 lives in the Samsung DVD-N501's firmware update.",
+        g.help = {"vlm2.dat is missing. The Samsung DVD-N501's firmware update works too:",
                   "Download nuon.zip from www.nuon-dome.com/n501firmware.html",
                   "and drop it on this window - no need to unzip it."};
         return g;
@@ -2009,7 +2010,7 @@ int main(int argc, char** argv) {
           menu::Toast("Neon kept only what it needs - the rest of the file is not used", now_ns);
         } else {
           message = "VLM-2 IS READY";
-          menu::Toast("VLM-2 reads its effects from the firmware as it is - it was copied into VLM-2\\game", now_ns);
+          menu::Toast("Copied into VLM-2\\game: choose whose VLM-2 in its menu, under Effects", now_ns);
         }
       } else {
         message = drop_install.error;

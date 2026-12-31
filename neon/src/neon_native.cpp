@@ -377,6 +377,9 @@ int main(int argc, char** argv) {
   uint32_t played = 0;
   int exit_code = 0;
   bool run = true;
+  // the speed, into the log every 5 seconds: Neon's frames, the pictures shown, what a frame costs this thread
+  uint64_t speed_at = SDL_GetTicksNS(), play_ns = 0, play_worst = 0;
+  uint32_t speed_played = 0, shown = 0;
   while (run) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -436,7 +439,10 @@ int main(int argc, char** argv) {
     if (now >= next && native::TakeFrame(frame)) {
       const bool dump = int32_t(played) == REXCVAR_GET(neon_dump_frame);
       if (dump) DumpFrame(frame), neon.DumpResolves((ExeDir() / "logs").string());
+      const uint64_t play_from = SDL_GetTicksNS();
       neon.Play(frame);
+      const uint64_t took = SDL_GetTicksNS() - play_from;
+      play_ns += took, play_worst = std::max(play_worst, took);
       if (dump) neon.DumpResolves({});
       if (dump) {   // the layers it resolved into and the backbuffer, as BMPs (logs\layer_<id>.bmp)
         std::set<uint32_t> ids = {nd3d::kBackbufferId};
@@ -489,6 +495,14 @@ int main(int argc, char** argv) {
     if (show_frames::Active()) show_frames::Publish(ren);   // (the Lightshow: this frame to the launcher)
 #endif
     SDL_RenderPresent(ren);
+    ++shown;
+    if (const uint64_t t = SDL_GetTicksNS(); t - speed_at >= 5 * SDL_NS_PER_SECOND) {
+      const double secs = double(t - speed_at) / SDL_NS_PER_SECOND;
+      const uint32_t n = played - speed_played;
+      REXLOG_INFO("neon: speed: {:.1f} frames a second, {:.1f} shown; preset {}; drawing calls {:.2f} ms a frame, worst {:.2f}",
+                  n / secs, shown / secs, native::GetInfo().preset + 1, n ? play_ns / 1e6 / n : 0.0, play_worst / 1e6);
+      speed_at = t, speed_played = played, shown = 0, play_ns = play_worst = 0;
+    }
   }
 
   // Neon's thread is left where it waits (the runtime's shutdown has crashed at exit in the SDK builds before).

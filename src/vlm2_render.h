@@ -40,6 +40,17 @@ struct Ctx {
   // The sample window's second half (0x200 bytes, big-endian) for routines that DMA it mid-way (7.1 after its ring);
   // null = leave local memory as it is (the per-record tests: it's already there).
   const uint8_t* window_hi = nullptr;
+  // The 2002 renderer (PE 3.1.43.89): the object's colours come from the shared palette, its thinnest line is wider.
+  bool newer = false;
+  // Routine 9.1 (2002): its own sliding wave, kept from frame to frame, in place of the window's second half for the
+  // records after it in the job (wave_on: it ran in this job, and nothing plays). Big-endian, as the window.
+  uint8_t wave[0x200] = {};
+  bool wave_on = false;
+  // No music: the wave shows. It slides through the window itself, which the player's sound chip writes over all the
+  // while a disc plays (the engine puts the music's window in `wave` then).
+  bool quiet = false;
+  // Ours: no bilinear filter - the feedback, the warp and the textures take the nearest pixel.
+  bool nearest = false;
   // Set: the pixel routines also note what they draw, resolution-free, for the HD renderer (vlm2_hd.h).
   HdList* hd = nullptr;
 };
@@ -71,6 +82,10 @@ void FigureDots(Ctx& ctx, const Frame& dst);
 // Record type 0031.0009, routine 9: the colour oscillators - no pixels; palette entries (or, in mode 1, one scalar)
 // at $20100048 + 4 * (word 14 >> 16) from four cosines each (words 0, 1 = phases, 2 = levels), RGB -> YCrCb.
 void Oscillators(Ctx& ctx);
+
+// Record type 0031.0109, routine 9 variant 1 (the 2002 PE only): the wave - Ctx::wave slides on by one sample, the new
+// one the product of word 14's high half cosines (words 0.. = speed << 16 | phase, word 13 = the clock).
+void Wave(Ctx& ctx);
 
 // Record type 0000.0003, routine 3: the warp - the previous frame (src) resampled in 4 x 4 blocks through a sine
 // displacement (two phases from the record), pulled toward a colour.

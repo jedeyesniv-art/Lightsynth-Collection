@@ -87,8 +87,7 @@ void HdPool::Run(int n, const std::function<void(int)>& fn) {
 
 // ---- the canvas
 namespace {
-constexpr float kViewL = -0.5f, kViewR = 175.5f, kViewT = -0.5f, kViewB = 119.5f;
-constexpr float kBufExtra = 4.f;  // the N501's buffer is 180 wide: 4 columns past the view's right edge
+constexpr float kViewL = -0.5f, kViewT = -0.5f;
 
 inline float Clamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 // floor without a library call (no SSE4.1 assumed); |v| < 2^31 (2^63 for the double)
@@ -157,6 +156,7 @@ LineGeom LineSetup(const HdLine& l) {
 }
 
 struct HdRenderer::Canvas {
+  float view_r, buf_extra;           // the view's right edge; the player's buffer reaches this far past it (180 / 360 wide)
   int w, h, r0, r1;                  // size; the rows this band draws
   float L, T, R, B, sx, sy;          // edges in view coordinates, view units per canvas pixel
   float isx, isy;                    // canvas pixels per view unit
@@ -167,6 +167,7 @@ struct HdRenderer::Canvas {
   HdPx black;
   const HdList* list;                // the commands' textures, tables, sub-step factors
   bool round;                        // store as the N501 does (rounded down to 8 bits)
+  bool nearest;                      // no bilinear filter (SetNearest)
 
   void Put(HdPx& d, V v) const { PutQ(d, v, round); }
 
@@ -185,14 +186,15 @@ struct HdRenderer::Canvas {
   HdArea Fit(HdArea a) const {
     if ((a.edges & 3) == 3) { a.x0 = std::min(a.x0, L); a.x1 = std::max(a.x1, R); }
     else if (a.edges & 1) { const float s = L - kViewL; a.x0 += s; a.x1 += s; }
-    else if (a.edges & 2) { const float s = R - kViewR; a.x0 += s; a.x1 += s; }
+    else if (a.edges & 2) { const float s = R - view_r; a.x0 += s; a.x1 += s; }
     if ((a.edges & 12) == 12) { a.y0 = std::min(a.y0, T); a.y1 = std::max(a.y1, B); }
     return a;
   }
   // The previous frame at view coordinates (x, y), bilinear; `out` beyond the canvas (null: the canvas's edge
   // continued). SampleAt takes canvas pixel coordinates.
   V Sample(float x, float y, const HdPx* out) const {
-    return SampleAt((x - L) * isx - 0.5f, (y - T) * isy - 0.5f, out);
+    const float iu = (x - L) * isx - 0.5f, iv = (y - T) * isy - 0.5f;
+    return nearest ? SampleAt(Fl(iu + 0.5f), Fl(iv + 0.5f), out) : SampleAt(iu, iv, out);
   }
   V SampleAt(float fx, float fy, const HdPx* out) const {
     const float flx = Fl(fx), fly = Fl(fy);
@@ -220,7 +222,10 @@ struct HdRenderer::Canvas {
   // our own bilinear sample spreads), so the trails soften and glow as on the N501 - but no grid.
   // In a preview a fraction 1 / steps of the way, the pattern is the whole frame's (steps times this move) and it
   // softens by that fraction.
+  // Without the filter the player's pixels each come from a whole number of pixels away: here the same moves, of our
+  // finer picture (in a preview, their fraction).
   V Diffused(float su, float sv, float x, float y, const HdPx* out, float steps = 1) const {
+    if (nearest) return Sample(x + Fl((su - x) * steps + 0.5f) / steps, y + Fl((sv - y) * steps + 0.5f) / steps, out);
     const float iu = (su - L) * isx - 0.5f, iv = (sv - T) * isy - 0.5f;
     if (!diffuse) return SampleAt(iu, iv, out);
     const float share = 1.f / steps;
@@ -242,14 +247,14 @@ struct HdRenderer::Canvas {
   // so a zoom with a turn pulls them from far beyond the N501's 120 rows: big wedges of the edge colour, fed back and
   // turned each frame - dark blades sweeping out from the edges (effect 52: x 1.32 and 17 deg a frame), where the
   // N501 blacks out only a few corner pixels.
-  bool Wide() const { return R - L > kViewR - kViewL + 0.5f; }
+  bool Wide() const { return R - L > view_r - kViewL + 0.5f; }
   void Inside(const HdFeedback& f, float& ul, float& ur, float& vt, float& vb) const {
     if (Wide()) {
       ul = vt = -1e30f;
       ur = vb = 1e30f;
       return;
     }
-    ul = L - float(f.shx); ur = R + kBufExtra - float(f.shx); vt = T - float(f.shy); vb = B - float(f.shy);
+    ul = L - float(f.shx); ur = R + buf_extra - float(f.shx); vt = T - float(f.shy); vb = B - float(f.shy);
   }
 
   void Draw(const HdFeedback& f) const {
@@ -335,10 +340,11 @@ struct HdRenderer::Canvas {
         const double v = (vr + TexPoly(i, ilo, ihi, f.b, f.db)) * kTexel;
         const double fu = FlD(u), fv = FlD(v);
         const int tu = int(int64_t(fu) & 15), tv = int(int64_t(fv) & 15), tu1 = (tu + 1) & 15, tv1 = (tv + 1) & 15;
-        const V au = Set1(float(u - fu));
+        const double tx_u = nearest ? (u - fu >= 0.5) : u - fu, tx_v = nearest ? (v - fv >= 0.5) : v - fv;
+        const V au = Set1(float(tx_u));
         const HdTex& tx = list->textures[f.tex];
         const V t = Mix(Mix(Ld(tx[size_t(tv * 16 + tu)]), Ld(tx[size_t(tv * 16 + tu1)]), au),
-                        Mix(Ld(tx[size_t(tv1 * 16 + tu)]), Ld(tx[size_t(tv1 * 16 + tu1)]), au), Set1(float(v - fv)));
+                        Mix(Ld(tx[size_t(tv1 * 16 + tu)]), Ld(tx[size_t(tv1 * 16 + tu1)]), au), Set1(float(tx_v)));
         // keyed by its own brightness (the texels' fourth lane)
         Put(d[px], Mix(Ld(d[px]), t, _mm_shuffle_ps(t, t, 0xFF)));
       }
@@ -520,15 +526,16 @@ void HdRenderer::Configure(int w, int h, double aspect) {
   w_ = w;
   h_ = h;
   aspect_ = aspect;
-  // the view (176 x 120) is shown 4:3; a wider display reaches out on both sides about its centre
-  const double across = 176.0 * aspect / (4.0 / 3.0), mid = (kViewL + kViewR) * 0.5;
+  const float view_r = float(view_w_) - 0.5f, view_b = float(view_h_) - 0.5f;
+  // the view (176 x 120, or 352 x 240) is shown 4:3; a wider display reaches out on both sides about its centre
+  const double across = view_w_ * aspect / (4.0 / 3.0), mid = (kViewL + view_r) * 0.5;
   left_ = float(mid - across * 0.5);
   right_ = float(mid + across * 0.5);
   const HdPx black = HdLoad(0x10808000);
   std::vector<HdPx> pic(size_t(w) * h, black);
   if (ow > 0 && oh > 0 && old.size() == size_t(ow) * oh) {  // the picture so far, at the new size (no black flash)
-    const float sx = (right_ - left_) / float(w), sy = (kViewB - kViewT) / float(h);
-    const float osx = (oright - ol) / float(ow), osy = (kViewB - kViewT) / float(oh);
+    const float sx = (right_ - left_) / float(w), sy = (view_b - kViewT) / float(h);
+    const float osx = (oright - ol) / float(ow), osy = (view_b - kViewT) / float(oh);
     pool_.Run(std::min(h, pool_.Threads() * 2), [&](int b) {
       const int bands = std::min(h, pool_.Threads() * 2);
       for (int y = h * b / bands; y < h * (b + 1) / bands; ++y) {
@@ -558,6 +565,16 @@ void HdRenderer::Configure(int w, int h, double aspect) {
   shown_ = 0;
 }
 
+void HdRenderer::SetView(int w, int h) {
+  if (w == view_w_ && h == view_h_) return;
+  view_w_ = w;
+  view_h_ = h;
+  const int cw = w_, ch = h_;
+  const double aspect = aspect_;
+  w_ = h_ = 0;   // (made again at the next Configure, from black)
+  if (cw) Configure(cw, ch, aspect);
+}
+
 HdRenderer::HdRenderer() = default;
 HdRenderer::~HdRenderer() = default;
 
@@ -582,7 +599,7 @@ bool HdRenderer::UseGpu(SDL_GPUDevice* dev) {
 }
 
 SDL_GPUTexture* HdRenderer::GpuPicture() {
-  return gpu_ && w_ ? gpu_->Picture(viewing_ ? 3 : shown_) : nullptr;
+  return gpu_ && w_ ? gpu_->Picture(viewing_ ? 3 : shown_, tone_) : nullptr;
 }
 
 void HdRenderer::Finish() {
@@ -603,14 +620,15 @@ void HdRenderer::Render(const HdList& list) {
 }
 
 void HdRenderer::Replay(const HdList& list, int src_i, int dst_i, bool round) {
-  const float sx = (right_ - left_) / float(w_), sy = (kViewB - kViewT) / float(h_);
+  const float view_r = float(view_w_) - 0.5f, view_b = float(view_h_) - 0.5f, extra = float(view_w_) / 44;
+  const float sx = (right_ - left_) / float(w_), sy = (view_b - kViewT) / float(h_);
   if (gpu_) {
-    const Canvas c{w_, h_, 0, h_, left_, kViewT, right_, kViewB, sx, sy, 1.f / sx, 1.f / sy, nullptr, nullptr,
-                   diffuse_, sx * sx / 6, sy * sy / 6, HdLoad(0x10808000), &list, round};
+    const Canvas c{view_r, extra, w_, h_, 0, h_, left_, kViewT, right_, view_b, sx, sy, 1.f / sx, 1.f / sy, nullptr, nullptr,
+                   diffuse_, sx * sx / 6, sy * sy / 6, HdLoad(0x10808000), &list, round, nearest_};
     HdGpu::Job job;
     const uint32_t tx = uint32_t((w_ + kGpuTile - 1) / kGpuTile), ty = uint32_t((h_ + kGpuTile - 1) / kGpuTile);
     job.u = {c.L, c.T, c.sx, c.sy, c.isx, c.isy, c.own_x, c.own_y, uint32_t(w_), uint32_t(h_), tx, round ? 1u : 0u,
-             diffuse_ ? 1u : 0u, {}, {c.black.c[0], c.black.c[1], c.black.c[2], c.black.pad}};
+             diffuse_ ? 1u : 0u, nearest_ ? 1u : 0u, {}, {c.black.c[0], c.black.c[1], c.black.c[2], c.black.pad}};
     job.cmds.reserve(list.cmds.size());
     for (const HdCmd& cmd : list.cmds) {
       HdGpuCmd g{};
@@ -636,8 +654,8 @@ void HdRenderer::Replay(const HdList& list, int src_i, int dst_i, bool round) {
   }
   const HdPx* src = src_i == 3 ? view_.data() : fb_[src_i].data();
   HdPx* dst = dst_i == 3 ? view_.data() : fb_[dst_i].data();
-  Canvas base{w_, h_, 0, h_, left_, kViewT, right_, kViewB, sx, sy, 1.f / sx, 1.f / sy, src, dst, diffuse_,
-              sx * sx / 6, sy * sy / 6, HdLoad(0x10808000), &list, round};
+  Canvas base{view_r, extra, w_, h_, 0, h_, left_, kViewT, right_, view_b, sx, sy, 1.f / sx, 1.f / sy, src, dst, diffuse_,
+              sx * sx / 6, sy * sy / 6, HdLoad(0x10808000), &list, round, nearest_};
   if (std::getenv("VLM2_HD_PROFILE")) {  // tests: time each kind of command, on this thread
     static double total[7];
     static int frames;
@@ -912,7 +930,11 @@ void HdRenderer::Rgba(uint8_t* out, int pitch) {
         const float Y = Clamp((s[x].c[0] * (1.f / 64) - 16.f) * (1.f / 219), 0.f, 1.f);
         const float cr = Clamp((s[x].c[1] * (1.f / 64) + 112.f) * (1.f / 224), 0.f, 1.f) - 0.5f;
         const float cb = Clamp((s[x].c[2] * (1.f / 64) + 112.f) * (1.f / 224), 0.f, 1.f) - 0.5f;
-        const float rgb[3] = {Y + 1.402f * cr, Y - 0.34413f * cb - 0.714136f * cr, Y + 1.772f * cb};
+        float rgb[3] = {Y + 1.402f * cr, Y - 0.34413f * cb - 0.714136f * cr, Y + 1.772f * cb};
+        if (!tone_.Plain()) {
+          for (float& c : rgb) c = Clamp(c, 0.f, 1.f);
+          tone_.Apply(rgb, Y, (x + 0.5f) / w_, (y + 0.5f) / h_);
+        }
         for (int k = 0; k < 3; ++k) o[k] = uint8_t(Clamp(rgb[k], 0.f, 1.f) * 255.f + 0.5f);
         o[3] = 255;
       }

@@ -1,6 +1,6 @@
-// vlm2.exe: VLM-2 (Nuon, 2000) running natively (src/vlm2_engine) on the PC's music. Needs the player's Samsung
-// DVD-N501 firmware update (the zip as downloaded, or the NUON.CD in it) or a flash dump: --firmware=<file>, else
-// nuon.zip / NUON.CD / any zip or .cd holding it next to the exe, in game\, or Private\VLM2\ up the tree.
+// vlm2.exe: VLM-2 (Nuon, 2000) running natively (src/vlm2_engine) on the PC's music. Its data: vlm2.dat (the RCA's of
+// 2002, shipped), or a player's firmware (the Samsung DVD-N501's update: the zip as downloaded, or the NUON.CD in it):
+// --firmware=<file>, else next to the exe, in game\, or Private\VLM2\ up the tree. The setting player picks.
 // Settings: userdata\vlm2_settings.txt, the menu (Esc / Back; src/vlm2_menu): auto change (off / VLM-2's own on the
 // music / a timer, 10 s steps), beat detection, the remaster (off = as the Nuon: 176 x 120, 20 a second, 4:3) and,
 // remastered, the resolution, widescreen, 60 / 20 a second, soft / sharp trails. Controls: vlm2_menu.h; also F 60 /
@@ -66,7 +66,15 @@ auto_seconds = 60
 auto_order = random
 # Beat detection, as the N501 remote's RAQ button: 0 off, 1 RAQ 1, 2 RAQ 2.
 beat_detect = 2
-# 1 = remastered (high resolution, 60 a second, widescreen); 0 = as the Nuon (176 x 120, 20 a second, 4:3).
+# whose VLM-2: rca (2002, the newest) or n501 (Samsung's, 2000: needs its firmware, nuon.zip); from the next start
+player = rca
+# the RCA's frames a second: 20 (as it starts) or 30 (its hidden L + R and the stick); effects step once a frame
+speed = 20
+# 1 = with the music's own auto change, quiet music picks among the quiet effects (as the RCA); 0 = any
+quiet_picks = 1
+# what the ten llama effects draw (the RCA's firmware only): 0 one at random, 1 the llama, 4 - 19 its other shapes
+shape = 0
+# 1 = remastered (high resolution, 60 a second, widescreen); 0 = as the player (the N501 176 x 120, the RCA 352 x 240; 20 a second, 4:3).
 remaster = 1
 # Remastered: the picture's rows (auto = the window's; lower for slower PCs), widescreen 1 / 0, smooth 1 = 60
 # pictures a second / 0 = 20, softening 1 = trails soft as the N501's / 0 = sharp.
@@ -74,8 +82,14 @@ resolution = auto
 widescreen = 1
 smooth = 1
 softening = 1
+# nearest = no bilinear filter in what is fed back from picture to picture (a look of its own); smooth = as the player
+feedback_filter = smooth
 # Picture scaling to the window: smooth (bilinear) or sharp (nearest pixel).
 picture_filter = smooth
+# easier on the eyes (vlm2_tone.h), in hundredths: how much colour and light, how dark the corners
+colour = 100
+brightness = 100
+vignette = 0
 )";
 
 bool Arg(const char* a, const char* name, std::string& v) {
@@ -91,8 +105,10 @@ fs::path ExeDir() {
   return b ? fs::u8path(b) : fs::current_path();
 }
 
-fs::path FindFirmware() {
-  const char* names[] = {"nuon.zip", "NUON.CD", "nuon.bin"};
+// vlm2.dat (the RCA's VLM-2 of 2002, shipped) or a whole firmware; n501: the Samsung's alone (the setting player).
+fs::path FindFirmware(bool n501 = false) {
+  const std::vector<const char*> names = n501 ? std::vector<const char*>{"nuon.zip", "NUON.CD", "nuon.bin"}
+                                              : std::vector<const char*>{"vlm2.dat", "vlm2.bin", "nuon.zip", "NUON.CD", "nuon.bin"};
   const fs::path exe = ExeDir();
   for (const fs::path& d : {exe, exe / "game"})
     for (const char* n : names)
@@ -107,7 +123,7 @@ fs::path FindFirmware() {
       if (fs::file_size(e.path(), ec) > 64u << 20) continue;
       vlm2::Firmware fw;
       std::string err;
-      if (vlm2::LoadFirmware(e.path(), fw, err)) return e.path();
+      if (vlm2::LoadFirmware(e.path(), fw, err) && !(n501 && fw.newer)) return e.path();
     }
   }
   for (fs::path d = exe; !d.empty(); d = d.parent_path()) {
@@ -125,7 +141,8 @@ void SaveBmp(const fs::path& path, const uint8_t* rgb, int w, int h) {
 
 // The picture as the settings ask for it.
 struct Look {
-  bool remaster = true, wide = true, smooth = true, soft = true, sharp_scale = false;
+  bool remaster = true, wide = true, smooth = true, soft = true, sharp_scale = false, nearest = false;
+  vlm2::Tone tone;
   int rows = 0;  // 0 = the window's
   bool operator==(const Look&) const = default;
 };
@@ -135,6 +152,10 @@ Look ReadLook() {
   l.wide = settings::Num("widescreen", 1) != 0;
   l.smooth = settings::Num("smooth", 1) != 0;
   l.soft = settings::Num("softening", 1) != 0;
+  l.nearest = settings::Str("feedback_filter", "smooth") == "nearest";
+  l.tone = {float(std::clamp(settings::Num("colour", 100), 0.0, 100.0) / 100),
+            float(std::clamp(settings::Num("brightness", 100), 20.0, 100.0) / 100),
+            float(std::clamp(settings::Num("vignette", 0), 0.0, 100.0) / 100)};
   l.sharp_scale = settings::Str("picture_filter", "smooth") == "sharp";
   const std::string r = settings::Str("resolution", "auto");
   l.rows = r == "auto" ? 0 : std::clamp(atoi(r.c_str()), 120, 4320);
@@ -157,12 +178,20 @@ int main(int argc, char** argv) {
   std::string install;  // --install=<file>: the launcher's drop - the firmware into game\ (exit 0), or why not (2)
   std::map<int, std::string> shots, frameshots;
   std::vector<std::pair<std::string, std::string>> sets;
+  bool half = false, auto_music = false;
+  int test_shape = 1, speed = 3;
+  bool nearest = false;
   for (int i = 1; i < argc; ++i) {
     if (Arg(argv[i], "--firmware", v)) firmware = v;
     else if (Arg(argv[i], "--music", v)) music_file = v;
     else if (Arg(argv[i], "--headless", v)) headless = true;
     else if (Arg(argv[i], "--frames", v)) frames = atoi(v.c_str());
     else if (Arg(argv[i], "--effect", v)) effect = atoi(v.c_str());
+    else if (Arg(argv[i], "--half", v)) half = true;   // (tests: the RCA's at the N501's size)
+    else if (Arg(argv[i], "--auto-music", v)) auto_music = true;   // (tests: headless)
+    else if (Arg(argv[i], "--shape", v)) test_shape = atoi(v.c_str());
+    else if (Arg(argv[i], "--nearest", v)) nearest = true;   // (tests: headless)
+    else if (Arg(argv[i], "--speed", v)) speed = v == "30" ? 2 : 3;   // (tests: headless)
     else if (Arg(argv[i], "--hd-cpu", v)) hd_cpu = true;
     else if (Arg(argv[i], "--fps", v)) hd_steps = atoi(v.c_str()) == 20 ? 1 : 3;
     else if (Arg(argv[i], "--hd", v)) sscanf(v.c_str(), "%dx%d", &hd_w, &hd_h);
@@ -194,12 +223,12 @@ int main(int argc, char** argv) {
     vlm2::Firmware f;
     std::string why;
     if (!vlm2::LoadFirmware(src, f, why)) {
-      fprintf(stderr, "That isn't the Samsung DVD-N501 firmware update (%s)\n", why.c_str());
+      fprintf(stderr, "That isn't a VLM-2 player's firmware (%s)\n", why.c_str());
       return 2;
     }
     std::string ext = src.extension().string();
     for (char& c : ext) c = char(tolower(c));
-    const fs::path dst = ExeDir() / "game" / (ext == ".cd" ? "NUON.CD" : ext == ".zip" ? "nuon.zip" : "nuon.bin");
+    const fs::path dst = ExeDir() / "game" / (f.newer ? "vlm2.bin" : ext == ".cd" ? "NUON.CD" : ext == ".zip" ? "nuon.zip" : "nuon.bin");
     std::error_code ec;
     fs::create_directories(dst.parent_path(), ec);
     if (!fs::equivalent(src, dst, ec)) fs::copy_file(src, dst, fs::copy_options::overwrite_existing, ec);
@@ -213,26 +242,39 @@ int main(int argc, char** argv) {
 
   vlm2::Engine eng;
   std::string err;
-  const fs::path fw = firmware.empty() ? FindFirmware() : fs::u8path(firmware);
-  const bool loaded = !fw.empty() && eng.Load(fw, err);
+  const fs::path n501 = headless || !firmware.empty() ? fs::path() : FindFirmware(true);
+  fs::path fw = firmware.empty() ? FindFirmware() : fs::u8path(firmware);
+  if (!n501.empty()) {   // (the setting, before the rest of them are loaded: the Samsung's, for who has it and asks)
+    settings::Load(((userdata.empty() ? ExeDir() / "userdata" : fs::absolute(fs::u8path(userdata))) / "vlm2_settings.txt").string());
+    if (settings::Str("player", "rca") == "n501") fw = n501;
+  }
+  const bool loaded = !fw.empty() && eng.Load(fw, err, half);
   if (!loaded) {
-    if (fw.empty()) err = "no firmware: put the Samsung DVD-N501 update (nuon.zip) next to vlm2.exe";
+    if (fw.empty()) err = "vlm2.dat is missing";
     fprintf(stderr, "vlm2: %s\n", err.c_str());
     if (headless) return 1;
   }
   eng.rate = 48000;
+  eng.SetFrameFields(speed);
+  eng.SetNearest(nearest);
+  eng.SetShape(test_shape);
+  eng.SetQuietPicks(auto_music);
+  eng.SetAutoChange(auto_music ? 1 : 0);
 
   if (!music_file.empty()) music::StartTestFile(music_file);
   else music::StartLoopback();
 
-  std::vector<uint8_t> rgb(size_t(vlm2::kViewW) * vlm2::kViewH * 3);
+  const int view_w = eng.ViewW(), view_h = eng.ViewH();
+  std::vector<uint8_t> rgb(size_t(view_w) * view_h * 3);
   vlm2::HdRenderer hd;
+  hd.SetNearest(nearest);
   std::vector<int16_t> buf;
   int made = 0;
   bool silent = true;
   // one 60 Hz field: the music's share, the engine's field
   auto field = [&]() -> bool {
     silent = music::Analyse(1.0 / 60).silent;
+    eng.SetSilent(silent);
     buf.resize(800 * 2);
     music::PullStereo(buf.data(), 800, 48000);
     eng.Push(buf.data(), 800);
@@ -253,7 +295,11 @@ int main(int argc, char** argv) {
       rgba.resize(size_t(hd_w) * hd_h * 4);
     }
     while (made < frames) {
-      if (!field()) continue;
+      const int was = eng.Effect();
+      const bool one = field();
+      if (auto_music && eng.Effect() != was)
+        printf("%.1f s: effect %d, level %d%s\n", made / 20.0, eng.Effect(), eng.SlowLevel(), eng.Quiet() ? ", quiet" : "");
+      if (!one) continue;
       if (auto s = shots.find(made); s != shots.end()) {
         if (!rgba.empty()) {
           hd.Rgba(rgba.data(), hd_w * 4);
@@ -261,7 +307,7 @@ int main(int argc, char** argv) {
           if (sf) { SDL_SaveBMP(sf, s->second.c_str()); SDL_DestroySurface(sf); }
         } else {
           eng.PictureRgb(rgb.data());
-          SaveBmp(fs::u8path(s->second), rgb.data(), vlm2::kViewW, vlm2::kViewH);
+          SaveBmp(fs::u8path(s->second), rgb.data(), view_w, view_h);
         }
       }
     }
@@ -343,7 +389,7 @@ int main(int argc, char** argv) {
   if (SDL_GPUDevice* dev = hd_cpu ? nullptr : SDL_GetGPURendererDevice(ren)) hd.UseGpu(dev);
   fprintf(stderr, "vlm2: renderer %s, HD picture on the %s\n", SDL_GetRendererName(ren), hd.OnGpu() ? "GPU" : "CPU");
   const int row_cap = hd.OnGpu() ? 2160 : 1080;
-  vlm2_menu::Install(from_launcher, hd.OnGpu());
+  vlm2_menu::Install(from_launcher, hd.OnGpu(), eng.Newer(), !n501.empty());
   if (!test_window && !showcase && settings::Num("fullscreen", 1) != 0) SDL_SetWindowFullscreen(win, true);
 
   // the effect: --effect, else the last one (not in the Lightshow), else at random
@@ -354,8 +400,7 @@ int main(int argc, char** argv) {
                                                            : int(SDL_rand(eng.EffectCount())));
   }
 
-  SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, vlm2::kViewW,
-                                       vlm2::kViewH);
+  SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, view_w, view_h);
   SDL_Texture* hd_tex = nullptr;         // the HD canvas, remade when its size changes
   SDL_GPUTexture* hd_gpu_tex = nullptr;  // what hd_tex wraps (GPU)
   Look look = ReadLook(), applied;
@@ -392,6 +437,9 @@ int main(int argc, char** argv) {
     look = ReadLook();
     if (have_applied && look == applied) return;
     applied = look;
+    eng.SetNearest(look.nearest);
+    hd.SetNearest(look.nearest);
+    hd.SetTone(look.tone);
     have_applied = true;
     place();
   };
@@ -441,6 +489,9 @@ int main(int argc, char** argv) {
   uint32_t prev_held = 0;
   int last_effect = eng.Effect(), shown = 0;
   double timer = 0;  // seconds of music since the last change (the auto change timer)
+  bool hold = false, frozen = false;   // this effect stays; the stick stays where it was
+  int frozen_x = 0, frozen_y = 0;
+  eng.SeedShapes(uint32_t(SDL_GetTicksNS()));
   bool show_held = false;  // the Lightshow's viewer holds us on air: no auto change
   std::string last_mode = settings::Str("auto_change", "off");
   while (run) {
@@ -460,8 +511,13 @@ int main(int argc, char** argv) {
           if (e.key.key == SDLK_F11) set_fullscreen(!(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN));
           else if (menu::IsOpen()) break;
           else if (e.key.key == SDLK_ESCAPE) menu::Open();
-          else if (e.key.key == SDLK_F) flip("smooth", "60 pictures a second", "20 pictures a second, as the N501");
+          else if (e.key.key == SDLK_F) flip("smooth", "60 pictures a second", "As many pictures as the player draws");
           else if (e.key.key == SDLK_W) flip("widescreen", "Widescreen", "4:3, as the N501");
+          else if (e.key.key == SDLK_N) {
+            const bool off = settings::Str("feedback_filter", "smooth") != "nearest";
+            settings::Save("feedback_filter", off ? "nearest" : "smooth");
+            toast(off ? "Feedback filter off: the nearest pixel" : "Feedback filter on");
+          }
           else if (e.key.key == SDLK_D) flip("softening", "Trails soft, as the N501", "Trails sharp");
           break;
         default: break;
@@ -508,7 +564,15 @@ int main(int argc, char** argv) {
           toast(names[b]);
         }
         if (c.toggle_remaster)
-          flip("remaster", "Remastered", "As the Nuon: 176 x 120, 20 a second, 4:3");
+          flip("remaster", "Remastered", ("As the player: " + std::to_string(view_w) + " x " + std::to_string(view_h) + ", 4:3").c_str());
+        if (c.toggle_hold) toast((hold = !hold) ? "Holding this effect" : "Hold off");
+        if (c.toggle_freeze) {
+          frozen = !frozen;
+          frozen_x = c.stick_x;
+          frozen_y = c.stick_y;
+          toast(frozen ? "The stick frozen" : "The stick free");
+        }
+        if (frozen) c.stick_x = frozen_x, c.stick_y = frozen_y;
         eng.SetStick(c.stick_x, c.stick_y);
       }
     }
@@ -516,7 +580,10 @@ int main(int argc, char** argv) {
     apply_look();
     const std::string mode = settings::Str("auto_change", "off");
     if (mode != last_mode) { last_mode = mode; timer = 0; }
-    eng.SetAutoChange(mode == "music" && !show_held ? 1 : 0);
+    eng.SetAutoChange(mode == "music" && !show_held && !hold ? 1 : 0);
+    eng.SetFrameFields(settings::Num("speed", 20) == 30 ? 2 : 3);
+    eng.SetQuietPicks(settings::Num("quiet_picks", 1) != 0);
+    eng.SetShape(std::clamp(int(settings::Num("shape", 0)), 0, 19));
     eng.SetBeatMode(std::clamp(int(settings::Num("beat_detect", 2)), 0, 2));
 
     // the fields due (VLM-2 keeps its own 60 Hz clock; a long stall skips ahead)
@@ -526,7 +593,7 @@ int main(int argc, char** argv) {
       fresh |= field();
       fresh_hd |= eng.HdFresh();
       next += field_ns;
-      if (mode == "timer" && !silent && !show_held) timer += 1.0 / 60;  // (the timer waits while nothing plays)
+      if (mode == "timer" && !silent && !show_held && !hold) timer += 1.0 / 60;  // (the timer waits while nothing plays)
     }
     if (loaded && mode == "timer" && timer >= std::clamp(settings::Num("auto_seconds", 60), 10.0, 3600.0)) {
       if (settings::Str("auto_order", "random") == "next") step(1);
@@ -563,9 +630,10 @@ int main(int argc, char** argv) {
         SDL_UnlockTexture(hd_tex);
       }
     }
-    if (fresh) {  // (the N501's own picture: kept current, so turning the remaster off shows it at once)
-      eng.PictureRgb(rgb.data());
-      SDL_UpdateTexture(tex, nullptr, rgb.data(), vlm2::kViewW * 3);
+    if (fresh) {  // (its tone here too: the remaster's is the HD renderer's)
+      // (the N501's own picture: kept current, so turning the remaster off shows it at once)
+      eng.PictureRgb(rgb.data(), look.tone);
+      SDL_UpdateTexture(tex, nullptr, rgb.data(), view_w * 3);
     }
 
     int ow = 0, oh = 0;
@@ -581,9 +649,9 @@ int main(int argc, char** argv) {
       SDL_SetRenderScale(ren, ts, ts);
       const float tx = pic.x / ts, ty = pic.y / ts;
       SDL_SetRenderDrawColor(ren, 60, 220, 200, 255);
-      SDL_RenderDebugText(ren, tx + 16, ty + 220, "VLM-2 NEEDS THE SAMSUNG DVD-N501 FIRMWARE UPDATE");
-      SDL_RenderDebugText(ren, tx + 16, ty + 236, "DOWNLOAD IT FROM www.nuon-dome.com/n501firmware.html");
-      SDL_RenderDebugText(ren, tx + 16, ty + 252, "AND PUT THE ZIP NEXT TO vlm2.exe (NO NEED TO UNZIP IT)");
+      SDL_RenderDebugText(ren, tx + 16, ty + 220, "VLM-2'S DATA FILE, vlm2.dat, IS NOT HERE");
+      SDL_RenderDebugText(ren, tx + 16, ty + 236, "PUT IT IN THE GAME FILES FOLDER, OR NEXT TO vlm2.exe");
+      SDL_RenderDebugText(ren, tx + 16, ty + 252, "(A NUON PLAYER'S WHOLE FIRMWARE, AS nuon.zip, WORKS TOO)");
       SDL_RenderDebugText(ren, tx + 16, ty + 268, err.substr(0, 76).c_str());
       SDL_SetRenderScale(ren, 1, 1);
     }

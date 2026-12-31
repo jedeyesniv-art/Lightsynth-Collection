@@ -73,8 +73,10 @@ Colourspace for the Atari 8-bit was published by Antic; Colourspace ST's disk is
 release, with its readme (SPACE.TXT) as it asks ("Please make sure this README file goes out with it too").
 The Virtual Light Machine (1995): Jeff Minter, for Atari Corporation's Jaguar CD;
 the image here (VirtualLightMachine.jag) is mwenge's build (github.com/mwenge/vlm). Neon (2005): Jeff Minter /
-Llamasoft. VLM-2 (2000): Jeff Minter, for VM Labs' Nuon; vlm2.exe is a new program that does what VLM-2 does, its
-effects read from the Samsung DVD-N501 firmware update that you supply - nothing of the firmware is included.
+Llamasoft. VLM-2 (2000): Jeff Minter, for VM Labs' Nuon; vlm2.exe is a new program that does what VLM-2 does. Its
+effects are in vlm2.dat: the effect data, number tables and audio presets out of the RCA DRC480N's firmware (2002) -
+none of the firmware's program code. The Samsung DVD-N501's firmware update, if you want its version, is yours to
+supply.
 Gridrunner Revolution (2010): Jeff Minter / Llamasoft, on Steam; Neon Rev is a mod that runs inside your own copy
 and shows its Neon scenes - nothing of the game is included, and the game's files are left as they were. They
 are included with the blessing of Jeff Minter and Giles (Llamasoft), who want them preserved and played. mwenge's commented disassemblies of Psychedelia and Colourspace and his VLM

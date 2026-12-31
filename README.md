@@ -60,7 +60,7 @@ This project was coded by AI but curated by a human. Detailed notes from Claude 
 | 1986 | **Colourspace ST** | Atari ST | the 1991 shareware disk on our own Atari ST machine (new in 2.0) |
 | 1988 | **Trip-A-Tron** | Atari ST | the original on our own Atari ST machine |
 | 1995 | **Virtual Light Machine** | Atari Jaguar CD | rebuilt natively, every effect frame for frame as the Jaguar drew it, widescreen (native in 2.0) |
-| 2000 | **VLM-2** | Nuon DVD players | rebuilt natively, every effect as the player drew it, then remastered - you supply the player's firmware, see below |
+| 2000 | **VLM-2** | Nuon DVD players | rebuilt natively, every effect as the player drew it, then remastered |
 | 2005 | **Neon** | Xbox 360 dashboard | native on the PC: its own code statically recompiled, drawn by our own renderer (fully native in 2.0) - you supply one file, see below |
 | 2010 | **Neon Rev** | Gridrunner Revolution (PC) | a mod: the game's own later Neon, 113 scenes never seen alone before, unlocked inside your own copy of the game (Steam), see below (new in 2.0) |
 
@@ -88,10 +88,12 @@ This project was coded by AI but curated by a human. Detailed notes from Claude 
 - **Colourspace ST.** Jeff's 1986 Atari ST Colourspace, from its 1991 shareware disk, on the same Atari ST as
   Trip-A-Tron: a pad layout, its own menu page, its stroboscopics softened to a glow and a flash guard, played by
   the music.
-- **VLM-2, native and remastered.** All 152 effects rebuilt from what the Samsung DVD-N501's firmware does - frame
-  for frame identical to the player's own 176 x 120 picture - then drawn again on the GPU at your screen's
-  resolution, 60 pictures a second and widescreen. One switch in its menu turns it back into the Nuon's own picture.
-  Both sticks play VLM-2's joystick, which moves nearly every effect.
+- **VLM-2, native and remastered.** All 152 effects rebuilt from what the players' firmware does - checked frame for
+  frame against the Samsung DVD-N501's own 176 x 120 picture - and drawn from the newest version known, the RCA
+  DRC480N's of 2002, at its 352 x 240; then drawn again on the GPU at your screen's resolution, 60 pictures a second
+  and widescreen. One switch in its menu turns it back into the Nuon's own picture. Both sticks play VLM-2's
+  joystick, which moves nearly every effect; it can be frozen, and an effect held. The menu can also turn the
+  colour and brightness down for easier viewing.
 - **Neon Rev, a never before seen Neon.** Gridrunner Revolution (2010) runs on Neon, grown into Llamasoft's PC game
   engine, and carries 113 Neon scenes of its own - new effects and a look of their own, until now only ever behind
   the game. Neon Rev is a mod that unlocks them: a small d3d9.dll of ours goes beside your own copy of the game only
@@ -129,9 +131,9 @@ Archive has it: https://archive.org/details/xbox360dashboardxexformat - download
 it (or just its `Dashboards\Blades\dash.xex`) on the launcher's window. The launcher keeps only the part Neon needs
 (1.3 MB); until then Neon's panel is greyed out and the Lightshow plays without it.
 
-**VLM-2** needs the Samsung DVD-N501's firmware update, which you supply: download `nuon.zip` from
-http://www.nuon-dome.com/n501firmware.html and drop it on the launcher's window - no need to unzip it. VLM-2 reads
-its effects straight from it; until then its panel is greyed out.
+**VLM-2** comes ready to play. Samsung's version of 2000 is an extra: download the DVD-N501's firmware update,
+`nuon.zip`, from http://www.nuon-dome.com/n501firmware.html, drop it on the launcher's window - no need to unzip it -
+and choose it in VLM-2's menu (Effects > VLM-2 from).
 
 **Neon Rev** needs Gridrunner Revolution, which you own: it is on sale on Steam
 (https://store.steampowered.com/app/27810/Gridrunner_Revolution/). The launcher finds it in your Steam libraries,
@@ -170,7 +172,8 @@ Microsoft (https://www.microsoft.com/wdsi/filesubmission) helps clear it for eve
   - Virtual Light Machine: https://github.com/mwenge/vlm (reconstructed source; the VirtualLightMachine.jag in the
     package is its build)
 - VLM-2: MoparStephen's VLM2-Nuon, https://github.com/MoparStephen/VLM2-Nuon - its firmware research and runner
-  (our field feed is ported from it, MIT) made the native VLM-2 possible.
+  (our field feed is ported from it, MIT) made the native VLM-2 possible. The 2002 version came to light thanks to
+  Kitrinx, cubanismo and MoparStephen of TheHelper Discord.
 - Trip-A-Tron's manual was typed up by James "Piku" Grimwood in 2003; Colourspace's is Jeff's own, from Antic's
   disk; Colourspace ST's is Jeff's readme from its shareware disk (SPACE.TXT); Neon's is Jeff's guide from
   minotaurproject.co.uk.

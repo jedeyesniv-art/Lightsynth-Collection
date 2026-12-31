@@ -36,7 +36,7 @@ struct HdGpuFrame {
   float L, T, sx, sy;          // the canvas's left / top edge in view coordinates, view units per canvas pixel
   float isx, isy, own_x, own_y;
   uint32_t w, h, tiles_x, round;
-  uint32_t diffuse, pad[3];
+  uint32_t diffuse, nearest, pad[2];
   float black[4];              // what a read beyond the canvas finds where the CPU passes &black
 };
 
@@ -59,7 +59,7 @@ class HdGpu {
   void Replay(const Job& job, int src, int dst);
   void Copy(int from, int to);
   void Download(int idx, std::vector<HdPx>& out);  // waits for the GPU
-  SDL_GPUTexture* Picture(int idx);                 // canvas idx -> the RGBA8 texture (BT.601 video range)
+  SDL_GPUTexture* Picture(int idx, const Tone& tone);                 // canvas idx -> the RGBA8 texture (BT.601 video range)
   void Finish();                                    // waits until the GPU has done all it was given
 
  private:

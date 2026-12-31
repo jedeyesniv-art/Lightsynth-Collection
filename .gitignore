@@ -26,6 +26,7 @@ neon/generated/trimmed/
 neon/generated/lite/
 *.bin
 *.xex
+vlm2.dat
 # the original project brief (kept locally)
 Lightsynth project.txt
 build_nuance/

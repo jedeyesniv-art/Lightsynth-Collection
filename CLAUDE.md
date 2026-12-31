@@ -204,8 +204,9 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   Internet Archive's zip on the window (SDL_EVENT_DROP_FILE; test: --drop=<file>) runs neon.exe
   --neon_install=<file> on a thread: it writes only Neon\game\neon_core.xex (1.3 MB), then the list reloads on Neon
   ("NEON IS READY" or the error).
-- VLM-2's firmware: the panel is greyed ("firmware needed": nuon.zip from www.nuon-dome.com/n501firmware.html, drop
-  it here) until nuon.zip / NUON.CD / nuon.bin is found next to vlm2.exe, in its game\, or Private\[VLM2\] up the
+- VLM-2's data: vlm2.dat comes with it (next to vlm2.exe, in its game\, or Private\[VLM2\] up the tree); the panel is
+  greyed ("firmware needed") only when neither that nor nuon.zip / NUON.CD / nuon.bin is found. nuon.zip, the
+  Samsung's (www.nuon-dome.com/n501firmware.html), is an extra dropped here, then chosen in VLM-2's menu
   tree (FindUp). Drops go through DropInstall (the old NeonInstall, generalised): tries in turn until one exits 0 -
   .zip: vlm2.exe --install= (exit 2 = not the firmware) then neon.exe --neon_install=; .cd / .bin: VLM-2; .xex:
   Neon. vlm2.exe --install copies the file as it is to game\nuon.zip / NUON.CD / nuon.bin after LoadFirmware accepts
@@ -226,7 +227,7 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   Private\Neon\dash.xex, settings seeded from Private\seed): LightsynthCollection.exe, README.txt
   (tools/package_readme.txt), art\, steam_art\, manuals\, licenses\, userdata\ (the launcher's); each program in its
   own folder - Psychedelia\, Colourspace\, Virtual Light Machine\ (exe, core DLL, game\ with its disk, system\,
-  licenses\, userdata\), VLM-2\ (vlm2.exe, game\ with Private\VLM2\nuon.zip in the local copy only, licenses\ + 
+  licenses\, userdata\), VLM-2\ (vlm2.exe, game\ with vlm2.dat, + Private\VLM2\nuon.zip in the local copy only, licenses\ + 
   VLM2-Nuon-MIT.txt + miniz-LICENSE.txt), Trip-A-Tron\ (+ game\Colourspace ST\colour_space_llamasoft.msa, public too),
   Neon\, Neon Rev\ (d3d9.dll + licenses\; nothing of the
   game). Without -SkipBuild it builds all four (ours, tripatron, neonrev, Neon's packager). userdata folders survive repackaging.
@@ -466,11 +467,12 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   the view + 58. ex = ey = 0 at 4:3: the checks unchanged (framecheck / chain / piccheck as before). Cost: 1.4 ms a
   frame at 16:10, 1.6 at 16:9, 2.5 at 21:9, 5 at 32:9 (4:3 0.6). VLM_WIDEDEBUG=1 prints beta's windows.
 
-## VLM-2 (Nuon, 2000) - research, not in the collection yet
+## VLM-2 (Nuon, 2000)
 - Goal: a native VLM-2 (as the Tempest Collection's native T3K). VLM-2 lives in the Samsung DVD-N501's firmware
   (the Presentation Engine, PE); MoparStephen's github.com/MoparStephen/VLM2-Nuon (MIT) runs it in Nuance from a
   BIOS v1.2 dump (PE 1.3.45) and documents it (docs/technical-notes.md: control API, effect bank, records,
-  parameter programs, beat detection). Never in git or a release: the firmware, anything made from it.
+  parameter programs, beat detection). Never in git or a release: a firmware, anything made from it - but
+  vlm2.dat (the effect data alone, below) ships in the release since 2026-12-31, still not in git.
 - Ours: the N501 firmware UPDATE (Private\VLM2\nuon.zip: NUON.CD, BIOS ROM 1.3.52, PE 1.3.51) - a 2 MB flash image
   inside its updater. Private\VLM2\README.txt: where it is, the 1.3.45 -> 1.3.51 address map (VLM code +0x20,
   its data +0x490, bss +0x480, bank +0x484), VLM2-151\ (his release with vlm2run.cof ported by tools\port151.py
@@ -704,6 +706,61 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   VLM2_GPU_LOG=1 (per picture), VLM2_GPU_DIFF=F:<bmp> (where field F differs), VLM2_GPU_TIME=1 (GPU alone, waits
   each picture). 1440 x 1080 at 60: 0.9-1.3 ms per N501 frame (three pictures) against 7-19 ms on 16 CPU threads;
   3840 x 2160: 2 ms. Not yet on a Steam Deck. Later: 120 a second (Preview takes any t).
+
+### The RCA's VLM-2 (2002; in since 2026-12-31, from the Llamasoft Museum)
+- The RCA DRC480N's flash dump (2 MB, BIOS 3.1.43.89, (c) 1998-2002; found by the Nuon Nerds): PE 3.1.43.89 at 0x50000,
+  entry 0x805A93E0, bank 0x8062644C, bands 0x806614AC (the same bytes). Its data ships as vlm2.dat (below); used
+  before the N501's nuon.zip, which still works and draws byte for byte as before (152 effects checked).
+- The same 152 effects in the same order; textures, the llama all the same. What changed:
+  - IT DRAWS 352 x 240, the N501 176 x 120 (its VLMInit is given zoom 1: $805DDDC0; read from the code, not seen
+    running). Engine::Load works the header's geometry out from the zoom (the N501's comes out as recorded);
+    HdRenderer::SetView: the remaster's commands are in the player's own pixels. Pens are whole pixels, so its lines
+    are half as thick, trails blur half as far, the sharp-edged effects (92-101) keep more detail. 0.7 - 1.5 ms a
+    frame at 20 a second here (0.2 - 0.5 at half). Test: --half.
+  - Effects 0-9: a new record (routine 9 variant 1, Wave()) makes a sliding wave from four cosines, one sample a frame,
+    in the window's second half. The sound chip is pointed at that same buffer ($805DA030: 0x400 bytes at 0x80621C88)
+    and writes the music over it while a disc plays: the wave shows when there is no audio (the Nuon Nerds say the
+    same of the real thing; our first reading, that it replaced the music, was wrong). Engine::SetSilent.
+  - A hidden speed ($805DCCE2: L + R held and the stick to one side: parameter 10 = 2 or 3 fields a frame): 30 a second
+    or 20; it starts at 3. The N501's buttons don't have it. Setting `speed`, Engine::SetFrameFields. Effects step
+    once a frame, so 30 is half as fast again.
+  - 6 and 7: six program ops missed the renumbering for that record (the figure's phases): put right in Engine::Load.
+  - 94-99 (order of ops), 117, 139: retuned. The object's thinnest line extent 0x100 -> 0x1000 (Segment): near-level and
+    near-upright lines divide by less - the N501's one-sided smears in 80, 134-137 go. Its palette = the shared one.
+  - Hold and freeze: its parameters 8 and 9. Ours: E / RT, S / LT (vlm2_menu).
+  - Quiet music picks quiet effects ($805DB220): at a beat with the slow level <= 10, only effects marked ambient and
+    not fast (70 of them); louder, all again. Setting quiet_picks (1), with auto change on the music. The level's scale
+    is our own feed's: how soon it turns quiet on a real player is not known.
+  - 20 shapes (header +0xC, +0x1C: three are the llama, two "VLM"); no built-in effect draws the others. Setting `shape`
+    (our extra; 0 = one at random each effect, the default since 2026-12-30) puts one in the ten effects that draw the llama (67, 94-99, 147, 148, 151): lines only, the llama's
+    size (Engine::AddShapes). The other records naming the llama's place (0x19e50) draw what the rays / figures put there.
+  - Not used by any built-in effect: the feedback's image source and colour key.
+- Checks: vlm2 --headless --firmware=F --effect=N --music=F --shot=F:f.bmp [--speed=30] [--half] [--shape=N] [--auto-music: prints its changes].
+
+WHAT WE SHIP (owner 2026-12-30; the Nuon Nerds say go; the credit: Kitrinx, cubanismo and MoparStephen of TheHelper Discord): Private\VLM2\vlm2.dat (not in git; in the release), 12.7 KB, made by
+tools/vlm2_data.py from the RCA's dump: the effect bank, the routines' number tables, the band presets. Left
+out: everything else in the firmware and the eleven routines' Nuon code (blanked; ours never reads it). All 152 effects,
+the shapes and the remaster are byte-identical to the whole dump's. Searched for before any firmware. The whole dump
+(vlm2.bin) still loads but is never shipped. nuon.zip stays bring-your-own: with it there, Menu > VLM-2 from
+(setting player = rca | n501, read before the bank is loaded, so from the next start).
+
+EASIER ON THE EYES (ours, 2026-12-30): Menu > Colour, Brightness, Dark edges (settings colour,
+brightness, vignette; all plain by default). vlm2_tone.h, and the same sums in shaders/vlm2_rgba.comp.hlsl: the last
+step, each picture by itself - the feedback never sees it. TRIED FIRST AND DROPPED: a guard that held the picture back
+from flashing (blended toward each new one): no strobe left, but it froze and blurred the effects.
+MEASURED (tools/vlm2_flash.py: a loud beat, the stick in 8 directions at 12 depths): more
+than three flashes a second (WCAG) in 94 of 152 effects, 25 with the stick centred - half pushes bring it out; the
+share of pictures: plain 10.6 %, colour 50 8.1, grey 6.0, brightness 70 4.3, 55 2.1, 40 0.8, edges light 6.5, strong
+4.5, colour 50 + brightness 70 + edges medium 0.6 (16 effects). It lowers a risk; never call it safe.
+
+THE FEEDBACK FILTER (ours, 2026-12-30): Menu > Feedback filter, key N, setting
+feedback_filter = smooth | nearest; both firmwares. Off, whatever is resampled takes the nearest pixel: the feedback,
+the warp, layer 1.2's textures (Ctx::nearest, Fraction() in vlm2_render.cpp). The remaster keeps its fine picture but
+moves it by whole pixels of the PLAYER'S (rounding source - output), so the same shapes grow: blooms become bars and
+crosses, colour fields break into torn grain. Most changed: 110, 105, 104, 148, 91, 111, 62, 102; 18 effects not at
+all. Smooth is byte-identical to before (152 effects, both firmwares, + 10 remastered). Trails soft / sharp does
+nothing while it is off (greyed out). Picture scaling is another thing: the finished picture's enlargement only.
+Test: --nearest (headless).
 
 ## The 8-bit light synths (psychedelia.exe / colourspace.exe)
 - src/synth8_main.cpp: one program, the title from its file name (one object library synth8, two targets with

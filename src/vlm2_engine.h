@@ -21,14 +21,42 @@ namespace vlm2 {
 
 class Engine {
  public:
-  bool Load(const std::filesystem::path& firmware, std::string& err);
+  // `half`: the RCA's firmware too at the N501's 176 x 120 (it runs at 352 x 240).
+  bool Load(const std::filesystem::path& firmware, std::string& err, bool half = false);
+  // What it draws: 176 x 120 (the N501), 352 x 240 (the RCA).
+  int ViewW() const { return view_w_; }
+  int ViewH() const { return view_h_; }
   int EffectCount() const { return int(bank_.effects.size()); }
   int Effect() const { return effect_; }
   void SetEffect(int e);
-  void SetAutoChange(int mode) { beat_.mode = mode; }  // 0 manual, 1 on the music's power, 2 every 30 s
+  void SetAutoChange(int mode) {
+    if (mode && !beat_.mode) {   // (let go of: not at once for what was wanted meanwhile)
+      beat_.change = 0;
+      beat_.last_change = int32_t(field_ * 1500);
+    }
+    beat_.mode = mode;
+  }
+  // The auto change, as the RCA's: while the music is quiet, only effects marked ambient and not fast.
+  void SetQuietPicks(bool on) {
+    beat_.quiet_on = on;
+    if (!on) beat_.quiet = false;
+  }
+  bool Quiet() const { return beat_.quiet; }
+  int SlowLevel() const { return beat_.slow; }
+  // The shape the ten llama effects draw (67, 94 - 99, 147, 148, 151): a number in the RCA's list of 20, 1 = the
+  // llama, 0 = one at random with each effect. The RCA has the others but never draws them; the N501 has none.
+  bool HasShapes() const { return !shape_off_.empty(); }
+  void SetShape(int shape);
+  void SeedShapes(uint32_t seed) { shape_rng_ = seed; }
   void SetStick(int x, int y) { stick_x_ = x; stick_y_ = y; }  // -128..127
   // Beat detection (parameter 5, the player's RAQ): 0 off, 1 RAQ 1 (channel A), 2 RAQ 2 (B, VLMInit's default)
   void SetBeatMode(int m) { ctl_.beat_mode = uint32_t(m & 3); }
+  // Nothing playing: the 2002 firmware's effects 0-9 show the wave they make themselves.
+  void SetNearest(bool on) { ctx_.nearest = on; }   // (the HD renderer has its own)
+  void SetSilent(bool on) { ctx_.quiet = on; }
+  // The RCA's: 2 or 3 fields a frame, 30 or 20 a second (its parameter 10; it starts at 3). The N501: always 3.
+  void SetFrameFields(int n) { frame_fields_ = n == 2 ? 2 : 3; }
+  bool Newer() const { return newer_; }
   int BeatMode() const { return int(ctl_.beat_mode); }
 
   // Music as it arrives: 16-bit stereo interleaved at `rate` (the feed takes rate / 60 frames a field).
@@ -41,18 +69,22 @@ class Engine {
   // new HD picture.
   void SetHd(HdRenderer* r, int steps = 1) {
     hd_ = r;
+    if (r) r->SetView(view_w_, view_h_);
     hd_steps_ = steps == 3 ? 3 : 1;
   }
   // Tests: a second HD renderer given the same calls (vlm2test --gpu: the GPU's against the CPU's).
-  void SetHdMirror(HdRenderer* r) { mirror_ = r; }
+  void SetHdMirror(HdRenderer* r) {
+    mirror_ = r;
+    if (r) r->SetView(view_w_, view_h_);
+  }
   bool HdFresh() const { return hd_fresh_; }
   int HdSteps() const { return hd_steps_; }
   const HdList& Commands() const { return list_; }  // the last frame's, when an HD renderer is set
 
-  // The newest finished frame: kViewW x kViewH, 32bpp YCrCb words (bytes Y Cr Cb -), kFbW pixels a row.
+  // The newest finished frame: ViewW() x ViewH(), 32bpp YCrCb words (bytes Y Cr Cb -), kFbW pixels a row.
   const uint8_t* Picture() const { return fb_[shown_].data(); }
   // ... as RGB, top-down, 3 bytes a pixel.
-  void PictureRgb(uint8_t* rgb) const;
+  void PictureRgb(uint8_t* rgb, const Tone& tone = {}) const;
 
   int rate = 48000;
   // Tests: the PE's audio buffer as the last job got it, and the gain.
@@ -74,7 +106,18 @@ class Engine {
   int hd_steps_ = 1, phase_ = 0;
   bool hd_fresh_ = false;
   std::vector<uint8_t> fb_[3];
+  int view_w_ = 176, view_h_ = 120;
+  void AddShapes();
+  void UseShape(int shape);
+  void RandomShape();
+  std::vector<uint32_t> shape_off_;    // each shape's stream in the bank, made the llama's size
+  std::vector<uint32_t> llama_recs_;   // the records that draw the llama
+  int shape_ = 1;
+  uint32_t shape_rng_ = 1;
   int shown_ = 0, effect_ = 0, stick_x_ = 0, stick_y_ = 0;
+  int frame_fields_ = 3;
+  bool newer_ = false;
+  uint32_t since_ = 0;   // fields since the last frame
   uint32_t field_ = 0, frame_ = 0, rng_ = 0x2545F491;
   uint8_t audio_be_[0x800] = {}, window_be_[0x200] = {};
 };

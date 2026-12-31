@@ -1,6 +1,7 @@
 // VLM-2 native: the user's Samsung DVD-N501 firmware -> the Presentation Engine (PE) -> VLM-2's effect bank.
 // Accepts the N501 update (nuon.zip / NUON.CD: BIOS ROM 1.3.52, PE 1.3.51) or a 2 MB flash dump (BIOS v1.2, PE
-// 1.3.45). Nothing of it is ever in git or a release: the player supplies the file.
+// 1.3.45), the RCA DRC480N's dump (PE 3.1.43.89) - or vlm2.dat, VLM-2's own data out of the RCA's (tools/lightsynth/
+// vlm2_data.py): the file we ship. The firmware itself is never in git or a release.
 #pragma once
 #include <cstdint>
 #include <filesystem>
@@ -18,6 +19,7 @@ struct Section {
 struct Firmware {
   std::string version;             // "1.3.51"
   std::vector<Section> sections;   // the PE's sections with data
+  bool newer = false;              // the 2002 renderer (3.1.43.89): see Ctx::newer
   uint32_t bank_addr = 0;          // VLM-2's built-in effect bank in PE memory
   std::vector<uint8_t> bank;       // from bank_addr to the end of its section
   std::vector<uint8_t> bands;      // the controller's analysis: 5 band presets x 26 words (0x208 bytes)

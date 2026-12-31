@@ -53,7 +53,7 @@ void Load(Ctx& ctx, uint32_t tag) {
 // What a routine does before its own work: the block flags it clears, its own DMAs.
 void Prologue(Ctx& ctx, const KernelJob& job, uint32_t tag) {
   const uint32_t routine = tag & 0xFF, variant = tag >> 8 & 0xFF;
-  const uint8_t* win = job.window_hi;
+  const uint8_t* win = ctx.wave_on ? ctx.wave : job.window_hi;
   const uint8_t* au = job.audio;
   auto audio = [&](uint32_t local, uint32_t off, uint32_t words) {
     Dma(ctx, local, au ? au + off : nullptr, au && off < 0x800 ? 0x800 - off : 0, words);
@@ -116,6 +116,7 @@ bool Dispatch(Ctx& ctx, uint32_t tag, const Frame& s, const Frame& d) {
   else if (routine == 8) Figure(ctx);
   else if (routine == 10) FigureDots(ctx, d);
   else if (routine == 2 && (variant == 2 || variant == 3)) Shade(ctx, d);
+  else if (routine == 9 && variant == 1) Wave(ctx);
   else if (routine == 9) Oscillators(ctx);
   else if (routine == 3) Warp(ctx, s, d);
   else if (routine == 4) Discs(ctx, d);
@@ -129,6 +130,7 @@ bool Dispatch(Ctx& ctx, uint32_t tag, const Frame& s, const Frame& d) {
 bool RunJob(Ctx& ctx, const KernelJob& job) {
   Local& m = ctx.m;
   ctx.window_hi = job.window_hi;
+  ctx.wave_on = false;
   m.Set(0x201001AC, job.audio_addr);
   m.Set(0x20100194, job.bank_addr);
   m.Set(0x20100188, (job.frame & 0x7FFF) << 16 | (job.effect & 0xFFFF));

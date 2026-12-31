@@ -61,6 +61,7 @@ licences "$PKG/Virtual Light Machine"
 
 mkdir -p "$PKG/VLM-2/game"
 cp "$(need "$ROOT/build/vlm2")" "$PKG/VLM-2/"
+cp "$(need "$ROOT/Private/VLM2/vlm2.dat")" "$PKG/VLM-2/game/"
 [ $PUBLIC = 0 ] && [ -f "$ROOT/Private/VLM2/nuon.zip" ] && cp "$ROOT/Private/VLM2/nuon.zip" "$PKG/VLM-2/game/"
 licences "$PKG/VLM-2"
 cp "$(need "$ROOT/licenses/VLM2-Nuon-MIT.txt")" "$(need "$ROOT/licenses/miniz-LICENSE.txt")" "$PKG/VLM-2/licenses/"
@@ -111,8 +112,9 @@ Your settings, logs and any files you drop on the launcher live in
 ~/Library/Application Support/Lightsynth Collection/ (the app copies itself there when it is new or updated).
 
 Neon needs dash.xex of the Xbox 360 "Blades" dashboard 2.0.1888 (the Internet Archive: archive.org/details/
-xbox360dashboardxexformat, "Xbox 360 Dashboard.zip", Dashboards/Blades/dash.xex); VLM-2 needs the Samsung
-DVD-N501 firmware update (nuon.zip from www.nuon-dome.com/n501firmware.html). Drop either on the launcher's window.
+xbox360dashboardxexformat, "Xbox 360 Dashboard.zip", Dashboards/Blades/dash.xex): drop it on the launcher's window.
+VLM-2 comes with its own data; Samsung's version of 2000 is an extra (nuon.zip from
+www.nuon-dome.com/n501firmware.html, dropped there too, then chosen in VLM-2's menu).
 
 Not on macOS yet: Add to Steam. Controls: as in the Windows README (pads, or the keyboard).
 The source: https://github.com/jedeyesniv-art/Lightsynth-Collection

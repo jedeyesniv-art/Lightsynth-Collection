@@ -29,7 +29,7 @@ cbuffer Frame : register(b0, space2) {
   float4 geo;    // L T sx sy
   float4 geo2;   // isx isy own_x own_y
   uint4 size;    // w h tiles_x round
-  uint4 flags;   // diffuse
+  uint4 flags;   // diffuse nearest
   float4 black;
 };
 
@@ -66,7 +66,9 @@ float4 SampleAt(float fx, float fy, bool blk) {
 }
 
 float4 Sample(float x, float y, bool blk) {
-  return SampleAt((x - geo.x) * geo2.x - 0.5, (y - geo.y) * geo2.y - 0.5, blk);
+  const float iu = (x - geo.x) * geo2.x - 0.5, iv = (y - geo.y) * geo2.y - 0.5;
+  if (flags.y != 0) return SampleAt(floor(iu + 0.5), floor(iv + 0.5), blk);
+  return SampleAt(iu, iv, blk);
 }
 
 float Spread(float d, float own, float steps) {
@@ -77,6 +79,8 @@ float Spread(float d, float own, float steps) {
 
 // The previous frame at source (su, sv) for output (x, y), softened as the N501's bilinear sample (Canvas::Diffused).
 float4 Diffused(float su, float sv, float x, float y, bool blk, float steps) {
+  if (flags.y != 0)
+    return Sample(x + floor((su - x) * steps + 0.5) / steps, y + floor((sv - y) * steps + 0.5) / steps, blk);
   const float iu = (su - geo.x) * geo2.x - 0.5, iv = (sv - geo.y) * geo2.y - 0.5;
   if (flags.x == 0) return SampleAt(iu, iv, blk);
   const float du = Spread(su - x, geo2.z, steps) * geo2.x, dv = Spread(sv - y, geo2.w, steps) * geo2.y;
@@ -140,9 +144,10 @@ void main(uint3 g : SV_GroupID, uint3 lt : SV_GroupThreadID) {
       const float fu = floor(u), fv = floor(v);
       const uint tu = uint(int(fu)) & 15, tv = uint(int(fv)) & 15, tu1 = (tu + 1) & 15, tv1 = (tv + 1) & 15;
       const uint base = c.h.w * 256;
-      const float au = u - fu;
+      float au = u - fu, av = v - fv;
+      if (flags.y != 0) { au = au >= 0.5 ? 1 : 0; av = av >= 0.5 ? 1 : 0; }
       const float4 t = Mix(Mix(TexelAt(base + tv * 16 + tu), TexelAt(base + tv * 16 + tu1), au),
-                           Mix(TexelAt(base + tv1 * 16 + tu), TexelAt(base + tv1 * 16 + tu1), au), v - fv);
+                           Mix(TexelAt(base + tv1 * 16 + tu), TexelAt(base + tv1 * 16 + tu1), au), av);
       d = Put(Mix(d, t, t.w));
     } else if (kind == 4) {
       d = Put(c.p[0]);

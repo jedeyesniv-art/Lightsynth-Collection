@@ -61,6 +61,8 @@ struct BeatState {
   int32_t auto_gain = 1;      // parameter 6
   int32_t click = 0;          // parameter 7 (the beat click; no sound here)
   int32_t mode = 0;           // auto change: 0 manual, 1 power random, 2 time random
+  bool quiet_on = false;      // the RCA's: quiet music (slow <= 10 at a beat) picks among the quiet effects
+  bool quiet = false;         // ... as it is now (the caller's pick looks)
   int32_t last_change = 0;    // clock of the last auto change
   int32_t change_to = -1;     // set when an auto change picked an effect (the caller takes it, sets it back to -1)
 };
