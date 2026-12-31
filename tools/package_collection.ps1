@@ -31,7 +31,7 @@
 #   dist\public\LightsynthCollection\ made fresh every time (no userdata kept, no seeded settings), Neon\game\ empty
 #   (no neon_core.xex), README without the "Don't share it" line, every file scanned for personal details, and
 #   dist\public\LightsynthCollection-<version>.zip. The local copy (dist\LightsynthCollection) is not touched.
-param([switch]$SkipBuild, [switch]$Public, [string]$Version = "2.0.2")
+param([switch]$SkipBuild, [switch]$Public, [string]$Version = "2.1")
 
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot

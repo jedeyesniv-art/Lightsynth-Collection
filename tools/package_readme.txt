@@ -1,8 +1,21 @@
-LIGHTSYNTH COLLECTION 2.0.2
+LIGHTSYNTH COLLECTION 2.1
 Jeff Minter's light synthesisers, 1984 - 2010, on the PC - each one playing along to whatever music the PC plays.
 Eight light synths, from Psychedelia to Gridrunner Revolution's Neon, together in one place.
 
 Start LightsynthCollection.exe.
+
+New in 2.1
+  VLM-2, ready to play      No firmware to find any more. VLM-2 now comes with the effects of its newest version
+                            known, from RCA's DRC480N player (2002): the same 152 effects, some retuned, drawn at
+                            352 x 240 - twice as fine as Samsung's - at 20 or 30 frames a second. Samsung's version
+                            is still there as an extra (below).
+  VLM-2, more to play with  Hold the effect (RT / E), freeze the stick (LT / S), other shapes in the ten llama
+                            effects, and the feedback filter on or off (N): off, the blooms turn to bars and grain.
+  Easier on the eyes        VLM-2's menu can turn down the colour and the brightness and darken the edges. It makes
+                            strong flashing rarer, not gone: take care if you are sensitive to flashing light.
+  Colourspace ST            moves on by itself when its picture stays nearly empty.
+  Neon                      controllers 2 to 4 now reach it.
+  Psychedelia               End and the right Ctrl key no longer restart the C64 or move its joystick.
 
 New in 2.0.2
   Neon Rev on the Deck      Neon Rev now starts on the Steam Deck (there it started the plain game, the Gridrunner

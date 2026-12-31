@@ -21,6 +21,10 @@ complete set of Llamasoft's lightsynths has been brought together. The music mod
 vintage synths now follow the shape of the music - builds, peaks, breakdowns and drops - with far more variety, and
 Trip A Tron composes its own scenes, now and then handing over to Jeff's own lasers and starfields.
 
+**Version 2.1** makes VLM2 ready to play, with no firmware to find: it now comes with the effects of its newest
+version known, from RCA's DRC480N player of 2002, drawn twice as fine as the Samsung player's. It also adds an effect
+hold, a stick freeze, new shapes, a feedback filter switch and settings that are easier on the eyes.
+
 The addition of VLM2 to the collection marks a major milestone in the preservation of Llamasoft's Lightsynths. While
 Neon was widely available in the XBOX360, VLM2 was originally only included within select Nuon DVD players and long
 thought unobtainable. A dump of this has only just been recovered by user MoparStephen here:

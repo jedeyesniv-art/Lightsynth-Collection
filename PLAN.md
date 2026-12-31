@@ -34,6 +34,9 @@ Not in the collection (yet):
   installed - 2.0.1's leftover check couldn't see the launcher from the game's Proton prefix): the launcher's marker
   kept fresh, the game followed in Linux's process list, the panel asks for the launch option. Version info 2.0.2,
   Neon Rev's DLL 1.2.2.
+- v2.1 (2026-12-31): VLM-2 comes ready to play (vlm2.dat: the RCA DRC480N's version of 2002, 352 x 240; the Samsung's
+  an extra), hold / freeze, shapes, the feedback filter, easier on the eyes; the first Museum round's fixes (Colourspace
+  ST's empty pictures, Neon's controllers 2 - 4, VICE's hotkeys, VLM-2's shader bounds). Version info 2.1.
 - Next: the macOS port (merged 2026-12-13; below) - a Mac app beside the Windows zip, once its builds and signing
   are settled.
 - Later: Spout output (requested by a user, to mix the collection in Resolume): one Spout sender in the
