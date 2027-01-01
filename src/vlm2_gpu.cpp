@@ -11,6 +11,9 @@
 #ifdef __APPLE__
 #include "shaders/vlm2_replay.msl.h"
 #include "shaders/vlm2_rgba.msl.h"
+#elif defined(__linux__)
+#include "shaders/vlm2_replay.spv.h"
+#include "shaders/vlm2_rgba.spv.h"
 #else
 #include "shaders/vlm2_replay.dxil.h"
 #include "shaders/vlm2_rgba.dxil.h"

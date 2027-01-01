@@ -11,6 +11,11 @@
 #define LS_SHADER_ENTRY "main0"
 #define LS_SHADER_BYTES(name) k_##name##_msl
 #define LS_SHADER_PROP SDL_PROP_RENDERER_CREATE_GPU_SHADERS_MSL_BOOLEAN
+#elif defined(__linux__)   // the Linux port: Vulkan (tools/build_shaders_spv.py -> shaders/<name>.spv.h)
+#define LS_SHADER_FORMAT SDL_GPU_SHADERFORMAT_SPIRV
+#define LS_SHADER_ENTRY "main"
+#define LS_SHADER_BYTES(name) k_##name##_spv
+#define LS_SHADER_PROP SDL_PROP_RENDERER_CREATE_GPU_SHADERS_SPIRV_BOOLEAN
 #else
 #define LS_SHADER_FORMAT SDL_GPU_SHADERFORMAT_DXIL
 #define LS_SHADER_ENTRY "main"

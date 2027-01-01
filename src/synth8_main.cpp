@@ -52,6 +52,7 @@
 #include "synth8_play.h"
 #include "runlog.h"
 #include "settings.h"
+#include "user_data.h"
 #include "volume.h"
 
 namespace fs = std::filesystem;
@@ -417,7 +418,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   const fs::path base(SDL_GetBasePath());
-  const fs::path udir = userdata.empty() ? base / "userdata" : fs::absolute(userdata);
+  const fs::path udir = userdata.empty() ? UserDataDir(base) : fs::absolute(userdata);
   fs::create_directories(udir / g_title->id);
   if (from_launcher) runlog::Start(udir, g_title->id);
   settings::SetDefaultText(g_title->defaults);
@@ -441,7 +442,7 @@ int main(int argc, char** argv) {
   for (auto& [k, v] : g_title->options) lr::SetOption(k, v);
   for (auto& [k, v] : opts) lr::SetOption(k, v);
   std::string err;
-  const fs::path system_dir = base / "system";
+  const fs::path system_dir = UserDataDir(base) == base / "userdata" ? base / "system" : udir / "system";
   fs::create_directories(system_dir);
   if (!lr::Load((base / g_title->core).string(), content, system_dir.string(), (udir / g_title->id).string(), &err)) {
     std::fprintf(stderr, "load: %s\n", err.c_str());

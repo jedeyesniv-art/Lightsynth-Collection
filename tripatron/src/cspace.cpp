@@ -303,7 +303,7 @@ void Reset() {
   g_held = 0, g_lock = false, g_fx = g_fy = 0;
   g_preset = g_symmetry = g_shape = g_palette = -1;
   g_extra = false, g_back = true, g_stars = false;
-  g_hint.clear();
+  SetHint("ESC / BACK: SETTINGS, LEAVE", 8000);
   const char* seed_env = std::getenv("TRIP_SEED");   // (a new show each run; TRIP_SEED=n for tests)
   const uint32_t seed = seed_env ? uint32_t(std::atoi(seed_env)) : uint32_t(SDL_GetTicksNS() ^ SDL_GetPerformanceCounter());
   g_rng.seed(seed);

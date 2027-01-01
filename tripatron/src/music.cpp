@@ -16,6 +16,9 @@
 
 #include "mac_audio.h"
 #endif
+#ifdef __linux__
+#include "linux_audio.h"
+#endif
 
 namespace music {
 namespace {
@@ -236,6 +239,16 @@ bool StartLoopback() {
   if (StartInputDevice(tap_only ? nullptr : want)) return g_device_ok = true;
   LOG("music: no capture device%s%s", want && *want ? " matching " : "", want ? want : "");
   return false;
+#elif defined(__linux__)
+  const char* why = "";
+  if (!linux_audio::StartMonitor(&g_device, CaptureCallback, &why)) {
+    LOG("music: %s", why);
+    return false;
+  }
+  g_rate = g_device.sampleRate;
+  g_device_ok = true;
+  LOG("music: listening to the PC's output (%s, %u Hz)", g_device.capture.name, g_device.sampleRate);
+  return true;
 #else
   ma_device_config config = ma_device_config_init(ma_device_type_loopback);
   config.capture.format = ma_format_f32;
