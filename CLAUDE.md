@@ -836,6 +836,8 @@ Test: --nearest (headless).
   - src/flash_guard (both, after the pulse): counts the shown picture's transitions per area over the last second;
     one that would pass 2.5 flashes is held back (blended toward the new picture only within 0.08 of the last
     extreme - a margin inside the 0.1 step, since 2026-12-11; tripatron has a copy for Colourspace ST).
+  - Until 2027-01-01 the checker and the guard missed slow changes (fades, smooth pulses) until the first jump of 0.1
+    between two frames; fixed in both, the presets re-checked. Raw, 4-11 can pass the limit too (3.5 in one take).
   - After: 80 / 80 presets pass. SYNTH8_RAW_STROBE=1 = the program's own strobe (tests only).
 - Ideas: Colourspace B.atr's other contents, the VIC-20 / C16 Psychedelia, preset banks in Colourspace (Caps), a
   picture without the C64 border.
