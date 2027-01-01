@@ -3,8 +3,9 @@ Jeff Minter's light synthesizers, 1984 - 2010, each one playing along to whateve
 
 Start "Lightsynth Collection" from the applications menu, or lightsynth-collection in a terminal. Play some music
 first. Arrow keys or a gamepad choose, Enter / A starts, Esc / Back opens the settings, H / X is a program's history,
-M / Y its manual, F11 is fullscreen. In a program Esc opens its menu, which also takes
-you back to the launcher (F10 in Psychedelia and Colourspace, Shift + Esc in Trip-A-Tron).
+M / Y its manual, F11 is fullscreen. In every program Esc opens its menu, which also
+takes you back to the launcher. Where the original has an Esc key of its own: in Colourspace (a preset) it is the key
+left of 1, in Trip-A-Tron (the Control Panel, leaving the editors) Shift + Esc.
 
 Sound: the programs listen to the "monitor" of your default output (PipeWire or PulseAudio). To listen to another
 source, such as a microphone: LIGHTSYNTH_AUDIO_INPUT=<name from "pactl list short sources"> lightsynth-collection

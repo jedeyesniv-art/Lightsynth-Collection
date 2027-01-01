@@ -840,7 +840,8 @@ Test: --nearest (headless).
   sections. The player's stick / fire takes over at once (1.5 s quiet after), their choices keep the automatic
   ones away for 15 s. music_mode 2 full / 1 pulse / 0 off (Start cycles). A new show each run (PERFORMER_SEED=n:
   the same one, for tests).
-- Controls: the PC keyboard is the machine's (F10 menu, F11 fullscreen; Esc is Colourspace's preset key).
+- Controls: the PC keyboard is the machine's, except Esc / F10 menu and F11 fullscreen (2027-01-01: Esc in every
+  program); the Atari's Esc, a preset key, is the key left of 1 (SDL_SCANCODE_GRAVE).
 - Tests: build\psychedelia.exe --headless --frames=N --music=logs\test120.wav --userdata=logs\ud --shot=F:x.bmp
   --joy=F:udlrf[:len] --key=F:<name>[:len] --set=music_mode=0 --lumalog=<file>. VICE runs ~3000 frames a second
   headless.

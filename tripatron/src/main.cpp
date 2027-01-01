@@ -447,7 +447,7 @@ void RunTrip(Context& c, const std::string& program_name) {
   uint64_t stats_start = SDL_GetTicksNS(), last_present = 0, worst_gap = 0;
   int stats_frames = 0, stats_presents = 0;
   bool running = true;
-  // The settings (Back, Esc / Shift + Esc; F1 is Trip-A-Tron's own key): the emulation is suspended while they are open.
+  // The settings (Back, Esc; F1 is Trip-A-Tron's own key): the emulation is suspended while they are open.
   bool menu_resync = false;  // closed: the frame clock starts again from now
   int menu_ticks = 0;
   auto open_menu = [&]() {
@@ -498,9 +498,10 @@ void RunTrip(Context& c, const std::string& program_name) {
       open_menu();
       return;
     }
-    // The keyboard's way in: Esc, which Colourspace ST doesn't use; Trip-A-Tron does, so Shift + Esc there.
+    // The keyboard's way in: Esc, as in every program of the collection. Trip-A-Tron's own Esc (the Control Panel,
+    // leaving its editors) is Shift + Esc.
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_ESCAPE &&
-        (!c.trip || (e.key.mod & SDL_KMOD_SHIFT))) {
+        !(c.trip && (e.key.mod & SDL_KMOD_SHIFT))) {
       open_menu();
       return;
     }

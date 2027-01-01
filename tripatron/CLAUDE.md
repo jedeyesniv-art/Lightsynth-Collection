@@ -59,8 +59,7 @@ or sent back to the original project. The collection's notes are in ..\CLAUDE.md
 
 ## Trip-A-Tron facts (RAM, from TRIP.PRG)
 - Uses GEM (AES / VDI at startup), Line-A ($A000 / 3 / 6 / C / D, drawn into the logical screen) and TOS's VBL queue.
-- The menu from the keyboard (2027-01-01): Esc in Colourspace ST (YAK.PRG has no use for it), Shift + Esc in Trip-A-Tron
-  (Esc is its own key); before, only a pad's Back opened it. A hint at the start says so.
+- The menu from the keyboard (2027-01-01): Esc in both, as in the whole collection; Trip-A-Tron's own Esc is Shift + Esc; before, only a pad's Back opened it. A hint at the start says so.
 - State $108B0: 0 performing, 1 title, 2 Control Panel, 3 closing it (8 "press left button"). Light source x / y
   $10692 / $10694 (mouse handler $10752: clamps on the panel, wraps while performing); buttons $10696.
 - Symmetries: the cursor cluster Up Down Left Right Insert Home Help Undo, all 8 distinct ($102D4). Palettes: keypad
