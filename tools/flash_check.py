@@ -12,29 +12,34 @@ Transitions are found with 0.1 of hysteresis (a change counts once it is 0.1 awa
 
 Prints per log: the most flashes in any second (whole / worst quarter), and FAIL / ok. Exit code 1 if any fails.
 """
+import math
 import sys
 
 
 def transitions(series, step=0.1):
-    """Frames where the luminance turned by >= step from the last extreme (alternating up / down)."""
+    """Frames where the luminance turned by >= step from the last extreme (alternating up / down).
+
+    Until the first transition both extremes are kept, the lowest and the highest so far: a slow swing counts like a
+    sudden jump. (Until 2027-01-01 a single extreme followed every small change there, so a picture that only ever
+    faded, without a jump of `step` between two frames, had no transitions at all.)"""
     out = []
-    ext, direction = series[0], 0
+    lo = hi = ext = series[0]
+    direction = 0
     for i, v in enumerate(series):
-        if direction >= 0:
-            if v > ext:
-                ext = v
-            elif ext - v >= step:
-                if min(ext, v) < 0.8:
-                    out.append(i)
-                direction, ext = -1, v
+        if direction == 0:
+            lo, hi = min(lo, v), max(hi, v)
+            if hi - lo < step:
                 continue
-        if direction <= 0:
-            if v < ext:
-                ext = v
-            elif v - ext >= step:
-                if min(ext, v) < 0.8:
-                    out.append(i)
-                direction, ext = 1, v
+            direction = 1 if v == hi else -1
+            if lo < 0.8:
+                out.append(i)
+            ext = v
+        elif (v - ext) * direction >= 0:
+            ext = v
+        elif abs(v - ext) >= step:
+            if min(ext, v) < 0.8:
+                out.append(i)
+            direction, ext = -direction, v
     return out
 
 
@@ -48,7 +53,21 @@ def worst_second(trans, fps):
     return best
 
 
+def self_test():
+    """Known pictures, 50 a second for 4 s: a slow swing and a hard blink must count the same."""
+    def count(wave):
+        return worst_second(transitions([wave(i / 50) for i in range(200)]), 50)
+    sine = lambda hz, mid, amp: lambda t: mid + amp * math.sin(2 * math.pi * hz * t)
+    assert 4.5 <= count(sine(5, 0.5, 0.3)) <= 5.5            # smooth, 5 a second
+    assert 4.5 <= count(lambda t: 0.8 * (int(t * 10 + 1e-6) % 2)) <= 5.5   # hard, 5 a second
+    assert 1.5 <= count(sine(2, 0.3, 0.2)) <= 2.5            # smooth, 2 a second
+    assert count(sine(5, 0.5, 0.04)) == 0                    # 0.08 from dark to light: too small
+    assert count(sine(5, 0.9, 0.08)) == 0                    # never darker than 0.8
+    assert count(lambda t: t / 4) <= 0.5                     # one slow rise
+
+
 def main():
+    self_test()
     args = sys.argv[1:]
     fps, start = 50.0, 0
     if '--fps' in args:

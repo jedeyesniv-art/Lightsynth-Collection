@@ -30,6 +30,7 @@ class FlashGuard {
   static constexpr int kAreas = 5;   // whole, top left, top right, bottom left, bottom right
   struct Area {
     double ext = -1;   // the last extreme (-1: none yet)
+    double lo = 0, hi = 0;   // until the first transition: the darkest and brightest so far
     int dir = 0;       // +1 rising, -1 falling, 0 unknown
     std::deque<double> trans;   // times of transitions in the last second
   };

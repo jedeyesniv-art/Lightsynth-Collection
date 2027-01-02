@@ -48,9 +48,9 @@ void FlashGuard::Luma(const uint32_t* px, unsigned w, unsigned h, double out[kAr
 }
 
 bool FlashGuard::WouldTurn(const Area& a, double v, double step) const {
-  if (a.ext < 0) return false;
-  if (a.dir >= 0 && a.ext - v >= step && (std::min)(a.ext, v) < kDarkBelow) return true;
-  if (a.dir <= 0 && v - a.ext >= step && (std::min)(a.ext, v) < kDarkBelow) return true;
+  if (a.ext < 0) return false;   // (dir 0: no transitions yet, so never at the limit)
+  if (a.dir > 0 && a.ext - v >= step && (std::min)(a.ext, v) < kDarkBelow) return true;
+  if (a.dir < 0 && v - a.ext >= step && (std::min)(a.ext, v) < kDarkBelow) return true;
   return false;
 }
 
@@ -58,10 +58,17 @@ bool FlashGuard::WouldTurn(const Area& a, double v, double step) const {
 void FlashGuard::Update(Area& a, double v, double t) {
   while (!a.trans.empty() && t - a.trans.front() >= 1.0) a.trans.pop_front();
   if (a.ext < 0) {
-    a.ext = v;
+    a.ext = a.lo = a.hi = v;
     return;
   }
-  if (a.dir >= 0) {
+  if (a.dir == 0) {   // (one extreme here followed every small change: a slow swing was never counted, until 2027-01-01)
+    a.lo = (std::min)(a.lo, v), a.hi = (std::max)(a.hi, v);
+    if (a.hi - a.lo < kStep) return;
+    a.dir = v == a.hi ? 1 : -1, a.ext = v;
+    if (a.lo < kDarkBelow) a.trans.push_back(t);
+    return;
+  }
+  if (a.dir > 0) {
     if (v > a.ext) { a.ext = v; return; }
     if (a.ext - v >= kStep) {
       if ((std::min)(a.ext, v) < kDarkBelow) a.trans.push_back(t);
@@ -69,7 +76,7 @@ void FlashGuard::Update(Area& a, double v, double t) {
       return;
     }
   }
-  if (a.dir <= 0) {
+  if (a.dir < 0) {
     if (v < a.ext) { a.ext = v; return; }
     if (v - a.ext >= kStep) {
       if ((std::min)(a.ext, v) < kDarkBelow) a.trans.push_back(t);
