@@ -292,6 +292,7 @@ int main(int argc, char** argv) {
       if (!hd_cpu) hd.UseGpu(nullptr);
       hd.Configure(hd_w, hd_h);
       eng.SetHd(&hd, hd_steps);
+      eng.SetSmallPicture(false);   // (the shots are the HD picture)
       rgba.resize(size_t(hd_w) * hd_h * 4);
     }
     while (made < frames) {
@@ -488,6 +489,7 @@ int main(int argc, char** argv) {
   bool run = true, prev_back = false;
   uint32_t prev_held = 0;
   int last_effect = eng.Effect(), shown = 0;
+  bool own_was = false;  // the player's own picture was the one shown
   double timer = 0;  // seconds of music since the last change (the auto change timer)
   bool hold = false, frozen = false;   // this effect stays; the stick stays where it was
   int frozen_x = 0, frozen_y = 0;
@@ -607,7 +609,7 @@ int main(int argc, char** argv) {
       show_effect();
     }
 
-    if (fresh_hd && look.remaster && hd.OnGpu()) {
+    if ((fresh_hd || !hd_tex) && look.remaster && hd.OnGpu()) {
       SDL_GPUTexture* t = hd.GpuPicture();
       if (t && t != hd_gpu_tex) {  // a new size: wrap the GPU's texture for the renderer
         if (hd_tex) SDL_DestroyTexture(hd_tex);
@@ -630,17 +632,21 @@ int main(int argc, char** argv) {
         SDL_UnlockTexture(hd_tex);
       }
     }
-    if (fresh) {  // (its tone here too: the remaster's is the HD renderer's)
-      // (the N501's own picture: kept current, so turning the remaster off shows it at once)
+    // The player's own picture: worked out only while it is the one shown. Turning the remaster off shows it at once:
+    // it goes on from the newest HD frame.
+    const bool own = !look.remaster || !hd_tex;
+    eng.SetSmallPicture(own);
+    if (loaded && own && (fresh || !own_was)) {  // (its tone here too: the remaster's is the HD renderer's)
       eng.PictureRgb(rgb.data(), look.tone);
       SDL_UpdateTexture(tex, nullptr, rgb.data(), view_w * 3);
     }
+    own_was = own;
 
     int ow = 0, oh = 0;
     SDL_GetRenderOutputSize(ren, &ow, &oh);
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
-    SDL_Texture* show = look.remaster && hd_tex ? hd_tex : tex;
+    SDL_Texture* show = own ? tex : hd_tex;
     if (loaded) {
       SDL_SetTextureScaleMode(show, look.sharp_scale ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
       SDL_RenderTexture(ren, show, nullptr, &pic);

@@ -634,13 +634,37 @@ void HdRenderer::Replay(const HdList& list, int src_i, int dst_i, bool round) {
       HdGpuCmd g{};
       if (std::visit([&](const auto& k) { return c.Encode(k, g); }, cmd)) job.cmds.push_back(g);
     }
-    // per tile, the commands that reach it, in order
+    // per tile, the commands that reach it, in order: of a line or a disc only the tiles along it, not its whole box
     job.tile_off.assign(size_t(tx) * ty + 1, 0);
     auto tiles = [&](const HdGpuCmd& g, auto&& fn) {
-      const uint32_t x0 = (g.h[1] & 0xFFFF) / kGpuTile, x1 = ((g.h[1] >> 16) - 1) / kGpuTile;
-      const uint32_t y0 = (g.h[2] & 0xFFFF) / kGpuTile, y1 = ((g.h[2] >> 16) - 1) / kGpuTile;
-      for (uint32_t y = y0; y <= y1; ++y)
-        for (uint32_t x = x0; x <= x1; ++x) fn(y * tx + x);
+      const int x0 = int(g.h[1] & 0xFFFF) / kGpuTile, x1 = (int(g.h[1] >> 16) - 1) / kGpuTile;
+      const int y0 = int(g.h[2] & 0xFFFF) / kGpuTile, y1 = (int(g.h[2] >> 16) - 1) / kGpuTile;
+      const bool line = g.h[0] == 5, box = g.h[0] < 5 || x1 - x0 < 2 || y1 - y0 < 2;
+      const float* p = g.p[0];
+      const float r = box ? 0 : (line ? g.p[1][0] : std::sqrt(p[2])) + 2 * std::max(sx, sy);  // (two pixels to spare)
+      for (int y = y0; y <= y1; ++y) {
+        int a = x0, b = x1;
+        if (!box) {  // how far across it reaches in this row of tiles (the view's ya .. yb)
+          const float ya = kViewT + float(y * kGpuTile) * sy, yb = ya + kGpuTile * sy;
+          float l, e;
+          if (line) {  // from the top end: the stretch of it within r of the row
+            const float dx = p[2] - p[0], dy = p[3] - p[1];
+            float t0 = 0, t1 = 1;
+            if (dy > 1e-6f) t0 = std::max(t0, (ya - r - p[1]) / dy), t1 = std::min(t1, (yb + r - p[1]) / dy);
+            if (t0 > t1) continue;
+            l = p[0] + std::min(dx * t0, dx * t1) - r;
+            e = p[0] + std::max(dx * t0, dx * t1) + r;
+          } else {
+            const float d = std::max({0.f, ya - p[1], p[1] - yb}), q = r * r - d * d;
+            if (q <= 0) continue;
+            l = p[0] - std::sqrt(q);
+            e = p[0] + std::sqrt(q);
+          }
+          a = std::max(a, int(Fl(Clamp((l - left_) / (sx * kGpuTile), 0.f, float(tx)))));
+          b = std::min(b, int(Fl(Clamp((e - left_) / (sx * kGpuTile), 0.f, float(tx)))));
+        }
+        for (int x = a; x <= b; ++x) fn(uint32_t(y) * tx + uint32_t(x));
+      }
     };
     for (const HdGpuCmd& g : job.cmds) tiles(g, [&](uint32_t t) { ++job.tile_off[t + 1]; });
     for (size_t t = 1; t < job.tile_off.size(); ++t) job.tile_off[t] += job.tile_off[t - 1];
@@ -940,6 +964,33 @@ void HdRenderer::Rgba(uint8_t* out, int pitch) {
       }
     }
   });
+}
+
+void HdRenderer::Small(uint8_t* px, int stride) {
+  if (!w_) return;
+  std::vector<HdPx> down;
+  if (gpu_) gpu_->Download(shown_, down);
+  const HdPx* f = gpu_ ? down.data() : fb_[shown_].data();
+  const float sx = (right_ - left_) / float(w_), sy = (float(view_h_) - 0.5f - kViewT) / float(h_);
+  auto span = [](int i, float from, float step, int n, int& a, int& b) {  // the canvas's pixels over view pixel i
+    a = std::clamp(int(std::lround((float(i) - 0.5f - from) / step)), 0, n - 1);
+    b = std::clamp(int(std::lround((float(i) + 0.5f - from) / step)), a + 1, n);
+  };
+  for (int y = 0; y < view_h_; ++y) {
+    int y0, y1;
+    span(y, kViewT, sy, h_, y0, y1);
+    for (int x = 0; x < view_w_; ++x) {
+      int x0, x1;
+      span(x, left_, sx, w_, x0, x1);
+      float sum[3] = {};
+      for (int j = y0; j < y1; ++j)
+        for (int i = x0; i < x1; ++i)
+          for (int k = 0; k < 3; ++k) sum[k] += f[size_t(j) * w_ + i].c[k];
+      uint8_t* o = px + (size_t(y) * stride + x) * 4;
+      const float per = 1.f / (64.f * float((y1 - y0) * (x1 - x0)));
+      for (int k = 0; k < 3; ++k) o[k] = uint8_t(Clamp(sum[k] * per + (k ? 128.f : 0.f), 0.f, 255.f) + 0.5f);
+    }
+  }
 }
 
 }  // namespace vlm2

@@ -59,6 +59,7 @@ bool Engine::Load(const std::filesystem::path& firmware, std::string& err, bool 
     f.assign(size_t(kFbW) * kFbH * 4, 0);
     for (size_t i = 0; i < f.size(); i += 4) { f[i] = 0x10; f[i + 1] = 0x80; f[i + 2] = 0x80; }
   }
+  small_old_ = false;
   field_ = frame_ = since_ = 0;
   newer_ = fw.newer;
   shown_ = 0;
@@ -231,6 +232,8 @@ bool Engine::Field() {
   std::swap(prev_list_, list_);  // previews go from the last frame's commands to these
   list_.Clear();
   ctx_.hd = hd_ ? &list_ : nullptr;
+  ctx_.pixels = small_ || !hd_;
+  small_old_ = !ctx_.pixels;
   RunJob(ctx_, job);
   ctx_.hd = nullptr;
   if (hd_) {
@@ -244,6 +247,11 @@ bool Engine::Field() {
   }
   shown_ = dst;
   return true;
+}
+
+void Engine::CatchUp() {
+  if (small_old_ && hd_) hd_->Small(fb_[shown_].data(), kFbW);
+  small_old_ = false;
 }
 
 void Engine::PictureRgb(uint8_t* rgb, const Tone& tone) const {

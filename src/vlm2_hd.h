@@ -1,9 +1,10 @@
 // VLM-2 native at any resolution. The exact renderer (vlm2_render) keeps running at the N501's 176 x 120 - it holds
-// all the state (bank, local memory, the routines' quirks) - and, when Ctx::hd is set, each pixel routine also notes
-// what it drew as a resolution-free command: the feedback's map, a soft line, a soft disc, the warp, a layer. The HD
-// renderer replays those commands on its own canvas, in floating point, sampling its own previous frames - so the
-// trails, zooms and lines stay smooth at any size. Widescreen: the canvas may reach past the N501's view left and
-// right; areas that filled the view stretch to the canvas, bars that hugged one side move with it.
+// all the state (bank, local memory, the routines' quirks; its pixels only when wanted: Ctx::pixels) - and, when
+// Ctx::hd is set, each pixel routine also notes what it drew as a resolution-free command: the feedback's map, a soft
+// line, a soft disc, the warp, a layer. The HD renderer replays those commands on its own canvas, in floating point,
+// sampling its own previous frames - so the trails, zooms and lines stay smooth at any size. Widescreen: the canvas may
+// reach past the N501's view left and right; areas that filled the view stretch to the canvas, bars that hugged one side
+// move with it.
 //
 // Coordinates in the commands are the N501's: pixel i of the view is the sample at i (its centre), so the view spans
 // -0.5 .. 175.5 across and -0.5 .. 119.5 down (the RCA's: twice that, SetView). Pixel values: the renderer's pixel registers - Y << 6, (Cr - 128) << 6,
@@ -170,6 +171,9 @@ class HdRenderer {
   void Preview(const HdList& prev, const HdList& cur, double t);
   // The newest frame as RGBA bytes (R G B A), `pitch` bytes a row.
   void Rgba(uint8_t* out, int pitch);
+  // The newest frame (not a preview) as the player's own picture: YCrCb words, `stride` pixels a row, each pixel the
+  // mean of the canvas's over it (Engine: its small picture goes on from there). Waits for the GPU.
+  void Small(uint8_t* px, int stride);
   HdPool& Pool() { return pool_; }
 
  private:

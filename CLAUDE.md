@@ -641,7 +641,7 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   music (VLM-2's own, engine mode 1) / timer (ours: every auto_seconds, 10-600 in 10 s steps, counting only while
   music plays; auto_order random - never the one on - / next), beat detection (RAQ, default 2), show the effect
   number; PICTURE - fullscreen, remaster (1; 0 = as the Nuon: the N501's own 176 x 120 picture, 20 a second, 4:3;
-  that picture is kept current, so the switch is instant), and remastered only: resolution (auto = the window's
+  the switch is instant: that picture goes on from the remaster's), and remastered only: resolution (auto = the window's
   rows, or 2160 / 1440 / 1080 / 900 / 720 / 540 / 360; never past the window or the cap: 2160 GPU, 1080 CPU),
   widescreen (the window's aspect, up to 4:1), pictures a second (60 / 20), trails (soft as the N501 / sharp);
   picture scaling smooth / sharp; "Drawn on" the graphics card / the processor; CONTROLS (Info + Binds). Keys and
@@ -665,9 +665,9 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   Launcher panel: Art\panels\vlm2.png (tools/launcher_art.py: effect 76 at 1600 x 1200, the middle 3:4), accent teal.
   Not yet: effect names. No CRT++ (the effects are trails already).
 - High resolution / 60 a second / widescreen (src/vlm2_hd.*, our code): the exact renderer keeps running at 176 x 120
-  (all the state: bank, local memory, the quirks; 0.5 ms) and, with Ctx::hd set, each pixel routine also notes what
-  it drew as a resolution-free command (HdCmd: feedback map, warp, layer copy / texture / fill, soft line, soft disc;
-  textures and warp tables out of line in HdList). HdRenderer replays them on its own canvas in floats, SSE2, on a
+  (all the state: bank, local memory, the quirks; 0.5 ms, its pixels only while they are shown: below) and, with
+  Ctx::hd set, each pixel routine also notes what it drew as a resolution-free command (HdCmd: feedback map, warp, layer
+  copy / texture / fill, soft line, soft disc; textures and warp tables out of line in HdList). HdRenderer replays them on its own canvas in floats, SSE2, on a
   thread pool (row bands; ~6 ms a frame at 1440 x 1080 on 16 threads). What makes it look like the N501:
   (1) stores round down to 8 bits as the N501's (Put: floor(v / 64) * 64) - without it trails come out lighter and
   more purple (the round-down darkens and greens every frame); (2) the N501's bilinear sample at 176 x 120 blurs a
@@ -704,6 +704,17 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   VLM2_HD_STEPS=3 (60 a second), VLM2_CLIP=a:b (every HD picture of fields a..b-1 -> clip_<field>.bmp),
   VLM2_HDLIST=1 (the last frame's commands), VLM2_HD_PROFILE=1 (ms per command kind, one thread), VLM2_HD_THREADS=n,
   VLM2_SHARP=1 (no softening), VLM2_NO_LERP=1.
+- The player's own small picture is left out while only the HD one is shown (Engine::SetSmallPicture(false), Ctx::pixels:
+  the pixel routines note their command and skip their pixel loops; on unless told otherwise - vlm2test, vlm2_flash).
+  The commands never depend on those pixels. An M4 Pro, per frame: the RCA's 352 x 240 0.80 -> 0.02 ms, the N501's
+  0.28 -> 0.02; the thread's time per picture at 1280 x 720, 60 a second, on the GPU: 0.30 -> 0.03 and 0.12 -> 0.03.
+  Shown again (the remaster off, or no HD texture), it goes on from the newest HD frame (HdRenderer::Small: the canvas
+  averaged down; one read back, 25-40 ms at 1920 x 1080), so nothing builds up from an old picture: 152 effects against
+  the picture drawn all along differ by 4-6 of 255 on average at the switch and 0.6-0.7 a second later (65-71 and 9-10
+  from the old picture).
+  Checked on a Mac (2026-12-31) against the build before, both firmwares: the commands and the HD pictures of all 152
+  effects byte for byte the same (60 a second on the GPU, 20 with the filter off, 60 on the CPU). The bank too, but for
+  the fourth byte, never read, of a few texels in 112 (what the feedback's tile left in local memory).
 - The HD replay on the GPU (src/vlm2_gpu.*, src/shaders/vlm2_replay.comp.hlsl + vlm2_rgba.comp.hlsl): SDL's GPU API,
   DXIL compute (D3D12; vkd3d under Proton). vlm2.exe makes SDL's "gpu" renderer and shares its device
   (HdRenderer::UseGpu); the picture goes to an RGBA8 texture the renderer shows as an SDL_Texture (wrapped with
@@ -711,7 +722,9 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   (--hd-cpu forces it). Everything above the per-pixel work stays on the CPU (commands, previews, Between); per
   replay the CPU encodes each command as the shader takes it (Canvas::Encode: Draw's pixel ranges and numbers; keep
   Draw, Encode and the shader alike) and bins them per 16 x 16 tile (up to ~770 commands a frame, mostly small
-  lines). One dispatch: a thread per canvas pixel starts from the target's value, runs its tile's commands in order
+  lines; a line or disc only into the tiles along it, not its whole box: an M4 Pro at 1920 x 1080, 2026-12-31, a replay
+  2-3% faster on average, 10-35% in about ten effects with long slanting lines - 65, 74, 76, 150 -, for about 0.01 ms
+  more on the CPU). One dispatch: a thread per canvas pixel starts from the target's value, runs its tile's commands in order
   and stores once - commands read the previous frame anywhere but the target only at their own pixel, so no hazards
   and each command still rounds as the CPU's. Canvases = storage buffers of four half floats a pixel (uint2,
   f16tof32 / f32tof16; RGBA storage textures aren't read-write everywhere): 0-2 frames, 3 the preview. The maths

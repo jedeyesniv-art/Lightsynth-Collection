@@ -1,7 +1,7 @@
 // VLM-2's HD replay on the GPU (SDL's GPU API; DXIL compute shaders src/shaders/vlm2_replay.comp.hlsl and
 // vlm2_rgba.comp.hlsl, built by tools/build_shaders.py). HdRenderer (vlm2_hd) encodes each replay: every command as
 // one HdGpuCmd (its canvas pixel range and the numbers its pixels need, worked out as the CPU's Canvas::Draw does),
-// and per 16 x 16 tile the commands that reach it, in order. One dispatch: each thread owns one canvas pixel, starts
+// and per 16 x 16 tile the commands that may reach it, in order. One dispatch: each thread owns one canvas pixel, starts
 // from what the target holds there, runs its tile's commands in order and stores once - commands read the previous
 // frame (another buffer) anywhere but the target only at their own pixel, so nothing waits on anything, and each
 // command's store rounds as the CPU's does.

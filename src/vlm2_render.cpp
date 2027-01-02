@@ -221,6 +221,7 @@ void Feedback(Ctx& ctx, const Frame& src, const Frame& dst) {
     f.decay = float(decay) / 16384.f;
     Note(ctx, f);
   }
+  if (!ctx.pixels) return;
   int32_t wr = W, sxo = x0;
   for (;;) {  // strips of n columns
     int32_t bu = u, bv = v, by = y0;
@@ -386,6 +387,7 @@ void LayerTexture(Ctx& ctx, const Frame& dst) {
     f.tex = uint32_t(ctx.hd->textures.size() - 1);
     Note(ctx, f);
   }
+  if (!ctx.pixels) return;
   for (int32_t row = 0; row < ar.h; ++row) {
     int32_t pu = u, pv = v, pa = a, pb = b;
     for (int32_t x = 0; x < ar.w; x += 64) {
@@ -430,6 +432,7 @@ void LayerCopy(Ctx& ctx, const Frame& src, const Frame& dst) {
     auto s11 = [](int32_t v) { v &= 0x7FF; return float(v >= 0x400 ? v - 0x800 : v); };
     Note(ctx, HdCopy{AreaOf(m, ar), s11(dx), s11(dy), Hd(m.U32(kRec + 0xC)), float(k) / 16384.f});
   }
+  if (!ctx.pixels) return;
   for (int32_t y = ar.y; y < ar.y + ar.h; ++y)
     for (int32_t x = ar.x; x < ar.x + ar.w; ++x) {
       const uint32_t sx = uint32_t(x + dx) & 0x7FF, sy = uint32_t(y + dy) & 0x7FF;
@@ -455,6 +458,7 @@ void LayerFill(Ctx& ctx, const Frame& dst) {
     if (!Clip(m, &ar)) return;
     const uint32_t colour = m.U32(kRec + 8);
     Note(ctx, HdFill{AreaOf(m, ar, 8, 4), Hd(colour)});
+    if (!ctx.pixels) return;
     for (int32_t by = 0; by < ar.h; by += 4)
       for (int32_t bx = 0; bx < ar.w; bx += 8)
         for (int32_t j = 0; j < 4; ++j)
@@ -733,6 +737,7 @@ void Segment(Ctx& ctx, const Frame& dst, uint32_t wa, uint32_t wb) {
     f.cb.pad = c2.c[3];
     Note(ctx, f);
   }
+  if (!ctx.pixels) return;
   // bands
   const int32_t per = int32_t(m.U32(0x20100020)), stride = int32_t(m.U32(0x20100024));
   const int32_t idx = int32_t(m.U32(0x2010018C));
@@ -1552,7 +1557,7 @@ void Dot(DotCtx& dc, int32_t bx, int32_t by) {
         if (n > 0) {
           dc.ctx.chnorm = true;  // linpixctl $10400040
           const int32_t width = w >> 16;
-          if (width > 0) {
+          if (width > 0 && dc.ctx.pixels) {
             const Px col = Load(m.U32(0x20100C50));
             // rows y .. y + n - 2 are drawn, each with the distances of the next row
             for (int32_t i = 1; i < n; ++i) {
@@ -1940,6 +1945,7 @@ void Warp(Ctx& ctx, const Frame& src, const Frame& dst) {
     f.k = float(k) / 16384.f;
     Note(ctx, f);
   }
+  if (!ctx.pixels) return;
   for (int32_t by = 0; by < ar.h; by += 4) {
     const int32_t bh = std::min(4, ar.h - by), y = ar.y + by;
     for (int32_t bx = 0; bx < ar.w; bx += 4) {
@@ -2028,7 +2034,7 @@ struct DiscSet {
     const int32_t n = (h >> 16) + 1;
     if (n <= 0) return;
     lin = true;  // linpixctl $10400040
-    if ((w >> 16) <= 0) return;
+    if ((w >> 16) <= 0 || !ctx->pixels) return;
     const Px col = Load(m.U32(kDiscColour));
     const uint32_t px = uint32_t(x0) >> 16, cols = uint32_t(w) >> 16;
     for (int32_t j = 0; j + 1 < n; ++j) {

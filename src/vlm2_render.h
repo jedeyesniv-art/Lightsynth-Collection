@@ -51,6 +51,9 @@ struct Ctx {
   bool quiet = false;
   // Ours: no bilinear filter - the feedback, the warp and the textures take the nearest pixel.
   bool nearest = false;
+  // Ours: false = the pixel routines only note what they draw (hd), without working out a pixel of the player's own
+  // picture. Whatever else they leave for the routines after them (the pixel mode, their marks in local memory) stays.
+  bool pixels = true;
   // Set: the pixel routines also note what they draw, resolution-free, for the HD renderer (vlm2_hd.h).
   HdList* hd = nullptr;
 };

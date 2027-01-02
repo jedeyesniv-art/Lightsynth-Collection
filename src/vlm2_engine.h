@@ -68,6 +68,7 @@ class Engine {
   // (HdRenderer::Preview), then the frame itself, two fields after the N501 would show it. HdFresh(): Field() made a
   // new HD picture.
   void SetHd(HdRenderer* r, int steps = 1) {
+    if (r != hd_) CatchUp();
     hd_ = r;
     if (r) r->SetView(view_w_, view_h_);
     hd_steps_ = steps == 3 ? 3 : 1;
@@ -78,6 +79,13 @@ class Engine {
     if (r) r->SetView(view_w_, view_h_);
   }
   bool HdFresh() const { return hd_fresh_; }
+  // The player's own picture beside the HD one, pixel by pixel: on unless told otherwise. The HD commands are the same
+  // without it, so off, frames with an HD renderer set leave it out and Picture() stays as it was; on again (or the HD
+  // renderer taken away) it goes on from the newest HD frame.
+  void SetSmallPicture(bool on) {
+    if (on) CatchUp();
+    small_ = on;
+  }
   int HdSteps() const { return hd_steps_; }
   const HdList& Commands() const { return list_; }  // the last frame's, when an HD renderer is set
 
@@ -105,6 +113,8 @@ class Engine {
   HdList list_, prev_list_;
   int hd_steps_ = 1, phase_ = 0;
   bool hd_fresh_ = false;
+  bool small_ = true, small_old_ = false;   // (old: the last frame was drawn without it)
+  void CatchUp();
   std::vector<uint8_t> fb_[3];
   int view_w_ = 176, view_h_ = 120;
   void AddShapes();
