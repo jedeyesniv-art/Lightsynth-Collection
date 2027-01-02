@@ -13,7 +13,8 @@
 //   --music=<file>                        listen to this file instead of the PC (tests)
 //   --set=key=value / --opt=key=value     a setting / a core option for this run
 //   --userdata=<dir>, --winsize=WxH, --frameshot=F:<bmp>, --menu=F (menu open at F), --from-launcher
-// The PC keyboard is the machine's keyboard (the manuals apply), except F10 = settings menu, F11 = fullscreen.
+// The PC keyboard is the machine's keyboard (the manuals apply), except Esc / F10 = settings menu, F11 = fullscreen.
+// The Atari's own Esc (a preset key) is the key left of 1, where the Atari has it. (The C64 has none.)
 // Pad: stick / d-pad = joystick, A = fire, LB / RB = previous / next preset, X = symmetry, Y = pattern,
 // Start = music mode (off / pulse / full), Back = menu.
 #include <SDL3/SDL.h>
@@ -52,6 +53,7 @@
 #include "synth8_play.h"
 #include "runlog.h"
 #include "settings.h"
+#include "user_data.h"
 #include "volume.h"
 
 namespace fs = std::filesystem;
@@ -124,7 +126,6 @@ unsigned RetroKey(SDL_Scancode s) {
   switch (s) {
     case SDL_SCANCODE_0: return RETROK_0;
     case SDL_SCANCODE_RETURN: return RETROK_RETURN;
-    case SDL_SCANCODE_ESCAPE: return RETROK_ESCAPE;
     case SDL_SCANCODE_BACKSPACE: return RETROK_BACKSPACE;
     case SDL_SCANCODE_TAB: return RETROK_TAB;
     case SDL_SCANCODE_SPACE: return RETROK_SPACE;
@@ -135,7 +136,8 @@ unsigned RetroKey(SDL_Scancode s) {
     case SDL_SCANCODE_BACKSLASH: return RETROK_BACKSLASH;
     case SDL_SCANCODE_SEMICOLON: return RETROK_SEMICOLON;
     case SDL_SCANCODE_APOSTROPHE: return RETROK_QUOTE;
-    case SDL_SCANCODE_GRAVE: return RETROK_BACKQUOTE;
+    case SDL_SCANCODE_GRAVE:   // (the C64's left arrow, Psychedelia's first preset key; Colourspace's is Esc)
+      return std::strcmp(g_title->id, "colourspace") == 0 ? RETROK_ESCAPE : RETROK_BACKQUOTE;
     case SDL_SCANCODE_COMMA: return RETROK_COMMA;
     case SDL_SCANCODE_PERIOD: return RETROK_PERIOD;
     case SDL_SCANCODE_SLASH: return RETROK_SLASH;
@@ -311,8 +313,8 @@ void InstallMenu(bool from_launcher) {
   p.Info("Right stick", "Pulse / slow-mo / rush / shrink");
   p.Info("D-pad up / down", "Symmetry");
   p.Info("D-pad left / right", cs ? "Lightform" : "Shape");
-  p.Info("Back / F10", "This menu");
-  p.Info("Keyboard", cs ? "The Atari's keys (F2-F4: Option Select Start)" : "The C64's keys");
+  p.Info("Back / Esc / F10", "This menu");
+  p.Info("Keyboard", cs ? "The Atari's keys (left of 1: Esc, F2-F4: Option Select Start)" : "The C64's keys");
   p.Binds();
   p.Header("PICTURE");
   p.Button("Fullscreen", menu::kToggleFullscreen);
@@ -417,7 +419,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   const fs::path base(SDL_GetBasePath());
-  const fs::path udir = userdata.empty() ? base / "userdata" : fs::absolute(userdata);
+  const fs::path udir = userdata.empty() ? UserDataDir(base) : fs::absolute(userdata);
   fs::create_directories(udir / g_title->id);
   if (from_launcher) runlog::Start(udir, g_title->id);
   settings::SetDefaultText(g_title->defaults);
@@ -441,7 +443,7 @@ int main(int argc, char** argv) {
   for (auto& [k, v] : g_title->options) lr::SetOption(k, v);
   for (auto& [k, v] : opts) lr::SetOption(k, v);
   std::string err;
-  const fs::path system_dir = base / "system";
+  const fs::path system_dir = UserDataDir(base) == base / "userdata" ? base / "system" : udir / "system";
   fs::create_directories(system_dir);
   if (!lr::Load((base / g_title->core).string(), content, system_dir.string(), (udir / g_title->id).string(), &err)) {
     std::fprintf(stderr, "load: %s\n", err.c_str());
@@ -624,6 +626,7 @@ int main(int argc, char** argv) {
   uint64_t next = SDL_GetTicksNS();
   int frame = 0;
   if (!music::Active()) menu::Toast("Can't listen to the PC's sound (WASAPI loopback)", SDL_GetTicksNS());
+  else if (!showcase) menu::Toast("Esc / Back: menu", SDL_GetTicksNS());
   auto set_fullscreen = [&](bool on) {
     SDL_SetWindowFullscreen(win, on);
     settings::Save("fullscreen", on ? "1" : "0");
@@ -634,7 +637,8 @@ int main(int argc, char** argv) {
     while (SDL_PollEvent(&e)) {
       if (e.type == SDL_EVENT_QUIT) running = false;
       else if (showcase && (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_GAMEPAD_ADDED)) continue;   // (no input)
-      else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F10 && !menu::IsOpen()) menu::Open();
+      else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && !menu::IsOpen() &&
+               (e.key.scancode == SDL_SCANCODE_ESCAPE || e.key.scancode == SDL_SCANCODE_F10)) menu::Open();
       else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11 && !e.key.repeat)
         set_fullscreen(!(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN));
       else if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) SDL_HideCursor();

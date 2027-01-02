@@ -201,6 +201,11 @@ scripts). The repository has no disks, firmware or dashboard files: put them in 
 5. Neon Rev: `neonrev\build.bat` (Visual Studio's 32-bit cl) -> `neonrev\build\d3d9.dll`.
 6. `tools\package_collection.ps1 -Public` -> `dist\public\LightsynthCollection-<version>.zip`.
 
+Linux (x86-64): `tools/build_linux.sh` fetches the libraries and builds the launcher, Psychedelia, both Colourspaces,
+Trip-A-Tron, the VLM and VLM-2 (`linux/Containerfile` lists the packages); `tools/package_linux.sh` and
+`linux/build_rpm.sh` package them. It needs PipeWire or PulseAudio to hear the music, and Vulkan for the CRT looks and
+VLM-2's high resolution. Neon and Neon Rev are not in the Linux port.
+
 CLAUDE.md (and `tripatron/CLAUDE.md`, `neon/CLAUDE.md`, `neonrev/CLAUDE.md`) are the working notes: how each part works, the addresses
 and patches, test options. PLAN.md has the status and ideas.
 

@@ -146,6 +146,8 @@ target_link_libraries(vlm2 PRIVATE vlm2core lscommon)
 
 if(WIN32)
   set(LS_CORE_EXT .dll)
+elseif(NOT APPLE)
+  set(LS_CORE_EXT .so)      # (tools/build_linux.sh: platform=unix)
 else()
   set(LS_CORE_EXT .dylib)   # (tools/build_cores.sh: platform=osx)
 endif()

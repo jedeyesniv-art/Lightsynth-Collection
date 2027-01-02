@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lightsynth Collection
+GenericName=Music Visualizers
+Comment=Jeff Minter's light synthesizers, playing along to your music
+Exec=lightsynth-collection
+Icon=lightsynth-collection
+Terminal=false
+Categories=AudioVideo;Audio;Game;Emulator;
+Keywords=Llamasoft;Minter;Psychedelia;Colourspace;Trip-A-Tron;VLM;Neon;visualizer;
+StartupWMClass=lightsynth

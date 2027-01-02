@@ -96,6 +96,10 @@ if(APPLE)   # the macOS port's ears: the collection's Core Audio system audio ta
   target_include_directories(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/../src)
   target_link_libraries(tripatron PRIVATE "-framework CoreAudio" "-framework Foundation")
 endif()
+if(UNIX AND NOT APPLE)   # Linux: the collection's monitor capture (../src/linux_audio.h) and the Lightshow's frames
+  target_sources(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/../src/show_frames.cpp)
+  target_include_directories(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/../src)
+endif()
 # miniaudio 0.11.21 (public domain / MIT-0), as in our Neon port: loopback capture of the PC's sound.
 target_include_directories(tripatron PRIVATE ${CMAKE_SOURCE_DIR}/third_party/miniaudio)
 set_source_files_properties(src/miniaudio_impl.cpp PROPERTIES COMPILE_OPTIONS "-w")

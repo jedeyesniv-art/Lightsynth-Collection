@@ -54,6 +54,7 @@
 #include "music.h"
 #include "runlog.h"
 #include "settings.h"
+#include "user_data.h"
 #include "vlm_cart.h"
 #include "vlm_engine.h"
 #include "vlm_pad.h"
@@ -285,7 +286,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   const fs::path base(SDL_GetBasePath());
-  const fs::path udir = userdata.empty() ? base / "userdata" : fs::absolute(userdata);
+  const fs::path udir = userdata.empty() ? UserDataDir(base) : fs::absolute(userdata);
   fs::create_directories(udir);
   if (from_launcher) runlog::Start(udir, "vlm");
   settings::SetDefaultText(kDefaults);

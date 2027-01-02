@@ -165,6 +165,27 @@ Edit / Write tools: Python edit scripts in shell heredocs have turned "\n" in C+
   waitpid under the same names; ls_launcher NativeName() turns Progs()' "..\\x\\y.exe" into "../x/y".
 - Trip-A-Tron's --wav=<file> WRITES its audio there (use --music= to play a file in).
 
+## Linux port (branch linux-port, 2027-01-01; x86-64)
+- tools/build_linux.sh: fetches third_party (each pinned), builds the two cores as .so, then build/ and
+  tripatron/build/. linux/Containerfile = the build environment (Fedora 45): podman build -t lightsynth-build -f
+  linux/Containerfile linux, then run the script in it. tools/package_linux.sh -> dist/linux/lightsynth-collection/
+  (the Windows package's layout; runs from there; refuses .xex / nuon.* / .bin / userdata), linux/build_rpm.sh -> an
+  RPM of that tree in dist/rpm/.
+- Runs: the launcher, Psychedelia, Colourspace, Colourspace ST, Trip-A-Tron, the VLM, VLM-2, the Lightshow. Neon isn't
+  ported yet (its panel is greyed); Neon Rev is Windows-only.
+- Music: src/linux_audio.h = miniaudio's PulseAudio backend on "@DEFAULT_MONITOR@" (PipeWire's Pulse server too),
+  the default output's monitor; LIGHTSYNTH_AUDIO_INPUT=<source> (pactl list short sources) = another source.
+- Shaders: tools/build_shaders_spv.py (glslang + spirv-tools) writes shaders/<name>.spv.h beside each .dxil.h,
+  committed; rerun it after changing any .hlsl. The HLSL register spaces are SDL_gpu's SPIR-V descriptor sets as they
+  are. Every float result gets NoContraction (the DXIL's -Gis). Entry point main.
+- The Lightshow: the macOS port's show_frames; the synths run on SDL's offscreen video driver (SDL_VIDEO_DRIVER=offscreen,
+  Vulkan's headless surface), as Wayland lets no program place its window. Containers: --shm-size=1g.
+- src/user_data.h: userdata next to the program, or $XDG_DATA_HOME/lightsynth-collection when the program's folder can't
+  be written (installed in /usr).
+- tools/record_synth.py: a synth's finished picture + a music file -> an mp4, without a window (show_frames, ffmpeg).
+- Checked: VLM-2 effect 40 GPU (Vulkan) against CPU: never more than one 8-bit step, 0.23 % of values. Not yet: the other
+  effects, Add to Steam, distributions other than Fedora.
+
 ## Launcher (lightsynth.exe -> LightsynthCollection.exe)
 - src/ls_launcher.cpp (process / focus handling from the Tempest Collection's launcher) + src/ls_view.cpp (3:4 cover
   panels, pixel font, warp). Entries in date order: psy, csp (next to the launcher, --from-launcher), cst
@@ -832,7 +853,8 @@ Test: --nearest (headless).
   sections. The player's stick / fire takes over at once (1.5 s quiet after), their choices keep the automatic
   ones away for 15 s. music_mode 2 full / 1 pulse / 0 off (Start cycles). A new show each run (PERFORMER_SEED=n:
   the same one, for tests).
-- Controls: the PC keyboard is the machine's (F10 menu, F11 fullscreen; Esc is Colourspace's preset key).
+- Controls: the PC keyboard is the machine's, except Esc / F10 menu and F11 fullscreen (2027-01-01: Esc in every
+  program); the Atari's Esc, a preset key, is the key left of 1 (SDL_SCANCODE_GRAVE).
 - Tests: build\psychedelia.exe --headless --frames=N --music=logs\test120.wav --userdata=logs\ud --shot=F:x.bmp
   --joy=F:udlrf[:len] --key=F:<name>[:len] --set=music_mode=0 --lumalog=<file>. VICE runs ~3000 frames a second
   headless.

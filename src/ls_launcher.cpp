@@ -51,6 +51,7 @@
 #include "music.h"
 #include "platform.h"
 #include "settings.h"
+#include "user_data.h"
 #include "steam_shortcut.h"
 
 namespace fs = std::filesystem;
@@ -1146,7 +1147,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   const fs::path base(SDL_GetBasePath());
-  const fs::path udir = base / "userdata";
+  const fs::path udir = UserDataDir(base);
   fs::create_directories(udir);
   settings::SetDefaultText(kDefaults);
   settings::Load((udir / "launcher_settings.txt").string());

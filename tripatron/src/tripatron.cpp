@@ -1400,9 +1400,9 @@ void Update(st::Machine* m, SDL_Gamepad* pad, int mouse_dx, int mouse_dy, uint8_
   const float rx = axis(SDL_GAMEPAD_AXIS_RIGHTX), ry = axis(SDL_GAMEPAD_AXIS_RIGHTY);
   auto chose = [&]() { g_manual_until = SDL_GetTicks() + 15000; };
 
-  if (!g_greeted && have_pad && state == 1) {
+  if (!g_greeted && (state == 1 || (!have_pad && state == 8))) {
     g_greeted = true;
-    SetHint("BACK: SETTINGS / LEAVE    B: BACK TO THE PANEL", 6000);
+    SetHint(have_pad ? "BACK: SETTINGS / LEAVE    B: BACK TO THE PANEL" : "ESC: MENU    SHIFT + ESC: THE PANEL", 8000);
   }
   // Start = music mode, as in the collection's other pad programs (2026-11-24; was L3). Not while Y holds the
   // plot layer while performing: there Start switches the resize stage.

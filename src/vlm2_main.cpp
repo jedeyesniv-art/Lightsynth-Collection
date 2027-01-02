@@ -41,6 +41,7 @@
 #include "music.h"
 #include "runlog.h"
 #include "settings.h"
+#include "user_data.h"
 #include "show_pad.h"
 #include "vlm2_engine.h"
 #include "vlm2_firmware.h"
@@ -110,11 +111,11 @@ fs::path FindFirmware(bool n501 = false) {
   const std::vector<const char*> names = n501 ? std::vector<const char*>{"nuon.zip", "NUON.CD", "nuon.bin"}
                                               : std::vector<const char*>{"vlm2.dat", "vlm2.bin", "nuon.zip", "NUON.CD", "nuon.bin"};
   const fs::path exe = ExeDir();
-  for (const fs::path& d : {exe, exe / "game"})
+  for (const fs::path& d : {exe, exe / "game", UserDataDir(exe) / "game"})
     for (const char* n : names)
       if (fs::exists(d / n)) return d / n;
   // any other zip / .cd beside it (a browser's "nuon (1).zip", another name): the first that holds the firmware
-  for (const fs::path& d : {exe, exe / "game"}) {
+  for (const fs::path& d : {exe, exe / "game", UserDataDir(exe) / "game"}) {
     std::error_code ec;
     for (auto& e : fs::directory_iterator(d, ec)) {
       std::string ext = e.path().extension().string();
@@ -228,7 +229,10 @@ int main(int argc, char** argv) {
     }
     std::string ext = src.extension().string();
     for (char& c : ext) c = char(tolower(c));
-    const fs::path dst = ExeDir() / "game" / (f.newer ? "vlm2.bin" : ext == ".cd" ? "NUON.CD" : ext == ".zip" ? "nuon.zip" : "nuon.bin");
+    // (an installed copy's own folder isn't the player's: user_data.h)
+    const fs::path udata = UserDataDir(ExeDir());
+    const fs::path game = udata == ExeDir() / "userdata" ? ExeDir() / "game" : udata / "game";
+    const fs::path dst = game / (f.newer ? "vlm2.bin" : ext == ".cd" ? "NUON.CD" : ext == ".zip" ? "nuon.zip" : "nuon.bin");
     std::error_code ec;
     fs::create_directories(dst.parent_path(), ec);
     if (!fs::equivalent(src, dst, ec)) fs::copy_file(src, dst, fs::copy_options::overwrite_existing, ec);
@@ -245,7 +249,7 @@ int main(int argc, char** argv) {
   const fs::path n501 = headless || !firmware.empty() ? fs::path() : FindFirmware(true);
   fs::path fw = firmware.empty() ? FindFirmware() : fs::u8path(firmware);
   if (!n501.empty()) {   // (the setting, before the rest of them are loaded: the Samsung's, for who has it and asks)
-    settings::Load(((userdata.empty() ? ExeDir() / "userdata" : fs::absolute(fs::u8path(userdata))) / "vlm2_settings.txt").string());
+    settings::Load(((userdata.empty() ? UserDataDir(ExeDir()) : fs::absolute(fs::u8path(userdata))) / "vlm2_settings.txt").string());
     if (settings::Str("player", "rca") == "n501") fw = n501;
   }
   const bool loaded = !fw.empty() && eng.Load(fw, err, half);
@@ -347,7 +351,7 @@ int main(int argc, char** argv) {
   SDL_SetLogOutputFunction(
       [](void*, int, SDL_LogPriority, const char* m) { fprintf(stderr, "SDL: %s\n", m); }, nullptr);
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return 1;
-  const fs::path udir = userdata.empty() ? ExeDir() / "userdata" : fs::absolute(fs::u8path(userdata));
+  const fs::path udir = userdata.empty() ? UserDataDir(ExeDir()) : fs::absolute(fs::u8path(userdata));
   fs::create_directories(udir);
   if (from_launcher) runlog::Start(udir, "vlm2");
   settings::SetDefaultText(kDefaults);

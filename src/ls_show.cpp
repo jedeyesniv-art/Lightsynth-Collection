@@ -307,6 +307,14 @@ std::unique_ptr<Live> Launch(const Synth& s) {
     std::vector<std::string> env_s;
     for (char** e = environ; *e; ++e) env_s.push_back(*e);
     env_s.push_back("SDL_MAC_BACKGROUND_APP=1");
+#ifdef __linux__
+    // No window at all: SDL's offscreen driver (Vulkan's headless surface). Wayland lets no program place its window
+    // off the screen; the pictures reach the show through show_frames.
+    std::erase_if(env_s, [](const std::string& e) {
+      return e.rfind("SDL_VIDEO_DRIVER=", 0) == 0 || e.rfind("SDL_VIDEODRIVER=", 0) == 0;
+    });
+    env_s.push_back("SDL_VIDEO_DRIVER=offscreen");
+#endif
     std::vector<char*> envp;
     for (auto& e : env_s) envp.push_back(e.data());
     envp.push_back(nullptr);

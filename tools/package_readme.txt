@@ -139,7 +139,8 @@ In a program
   (Trip: effect), A surprise me, B an accent (burst / strobe; Trip: the number row), LT preset bank (Trip: the
   other demo), Start the music mode (full / pulse / off), Back the menu. Right stick: Psychedelia / Colourspace
   push the live settings out from the preset (pulse, slow-mo, rush, shrink); Trip-A-Tron's places the light
-  (spirograph). The PC keyboard is the machine's keyboard (F10 menu).
+  (spirograph). The PC keyboard is the machine's keyboard, except Esc: the menu (also
+  F10 in the first two). Colourspace's own Esc is the key left of 1, Trip-A-Tron's is Shift + Esc.
   VLM: d-pad effect and bank, left stick steers the effect (VLM mode; A B X = the Jaguar's A B C), Y random, Start
   automatic changes, Back the menu.
   VLM-2: d-pad effect (up / down ten at a time), both sticks its joystick (added together: further when they agree,

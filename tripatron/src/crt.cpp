@@ -17,6 +17,11 @@ namespace {
 #include "shaders/glow.msl.h"
 #include "shaders/psy_trail.msl.h"
 #include "shaders/psy_mix.msl.h"
+#elif defined(__linux__)
+#include "shaders/crt.spv.h"
+#include "shaders/glow.spv.h"
+#include "shaders/psy_trail.spv.h"
+#include "shaders/psy_mix.spv.h"
 #else
 #include "shaders/crt.dxil.h"
 #include "shaders/glow.dxil.h"
