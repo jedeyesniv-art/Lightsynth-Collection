@@ -105,6 +105,42 @@ void Steer(st::Machine& m, double tx, double ty, int* dx, int* dy) {
   *dx = toward(tx, Get16(m, base + kCursorX), kW), *dy = toward(ty, Get16(m, base + kCursorY), kH);
 }
 
+// Colourspace's pixel size lives in several places: the range of its coordinates (kRange: 319, or 159 with big pixels;
+// part of a preset) and the sizes its mirrors, its clipping and its wrapping use (kSizes; not part of one). Its preset
+// loader ($9AF6) converts the sizes when the range changes - but returns early for a preset with a picture in front
+// (+$134E: 1, 2, 11, 17, 20). So from big pixels to one of those everything after was painted in the top left quarter,
+// until the next pixel size key (reported with the Linux port, 2027-01-01). Here the conversion it left out, as its own
+// ($697C: sizes, centre, light, an empty trail).
+constexpr uint32_t kRange = 0x1364, kSizes = 0x1C0, kLoading = 0x2C;
+int g_odd_size = 0;   // frames the two have disagreed
+void FixPixelSize(st::Machine& m) {
+  const uint32_t base = m.TextBase();
+  auto get = [&](uint32_t a) { return Get16(m, base + a); };
+  auto set = [&](uint32_t a, uint16_t v) { m.Ram()[base + a] = uint8_t(v >> 8), m.Ram()[base + a + 1] = uint8_t(v); };
+  const int range = get(kRange), width = get(kSizes);
+  const bool big = range == 159 && width == 320, small = range == 319 && width == 160;
+  // (two frames running: one may fall in the middle of its own conversion)
+  if (!(big || small) || get(kLoading) != 0) {
+    g_odd_size = 0;
+    return;
+  }
+  if (++g_odd_size < 2) return;
+  g_odd_size = 0;
+  static constexpr uint16_t kFull[4] = {320, 199, 200, 60}, kHalf[4] = {160, 99, 100, 30};
+  for (uint32_t i = 0; i < 4; ++i) set(kSizes + i * 2, big ? kHalf[i] : kFull[i]);
+  for (uint32_t a : {0x1C8u, 0x1CAu, kCursorX, kCursorY})   // the centre, the light
+    set(a, uint16_t(big ? get(a) / 2 : get(a) * 2));
+  set(0x2E, uint16_t(get(0x1C8) * 2)), set(0x30, uint16_t(get(0x1CA) * 2));
+  // $72D2: the trail emptied (+$1440 = its length - 1, 12 bytes a place, an end mark), its painter told to start again
+  const uint32_t trail = base + 0x45C, len = (uint32_t(get(0x1440)) + 1) * 12;
+  if (trail + len + 12 <= base + 0x1068) {
+    std::fill_n(m.Ram() + trail, len, uint8_t(0xFF));
+    std::fill_n(m.Ram() + trail + len, 12, uint8_t(0xF0));
+    set(4, 1);
+  }
+  LOG("colourspace: pixel size put right after a preset (%s)", big ? "big" : "small");
+}
+
 void TapKey(st::Machine* m, uint8_t code) {
   m->KeyEvent(code, true);
   g_taps.push_back({code, 3});
@@ -311,7 +347,7 @@ void Reset() {
   g_hand = motion::Hand(1.5, seed);
   g_kinds = motion::Recent(2), g_lift = 0;
   g_ax = g_ay = 0.5, g_player_quiet = 1 << 20, g_manual_until = 0, g_pulse = 0, g_beats = 0, g_dark = 0;
-  g_music_time = 0, g_heard = false;
+  g_music_time = 0, g_heard = false, g_odd_size = 0;
   g_music_mode = std::clamp(int(settings::Get("cst_music", 2)), 0, 2);
 }
 
@@ -326,6 +362,7 @@ const char* Hint() { return !g_hint.empty() && SDL_GetTicks() < g_hint_until ? g
 
 void Update(st::Machine* m, SDL_Gamepad* pad, int mouse_dx, int mouse_dy, uint8_t mouse_buttons) {
   ++g_frame;
+  FixPixelSize(*m);
   for (size_t i = 0; i < g_taps.size();) {   // release tapped keys
     if (--g_taps[i].frames > 0) {
       ++i;

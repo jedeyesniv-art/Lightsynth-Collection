@@ -36,6 +36,12 @@ or sent back to the original project. The collection's notes are in ..\CLAUDE.md
   under 300 of 64000); 2 s of it -> Rescue: preset 3 / 5 / 7 / 10 / 18, symmetry X / V / N, shape F / H / J (log "music:
   nearly nothing on the screen ..."). Not in silence, nor within 15 s of the player's choice or while held. After: 1 of
   32 (3 s). Test: --headless --lumalog= over TRIP_SEED=1..16, with and without --showcase, logs\test120.wav (40 s).
+- Colourspace ST's quarter pictures (2027-01-02): a bug of YAK.PRG's own. Pixel size = the range +$1364 (319 / 159, in
+  each preset) + the sizes +$1C0..$1C6 (not in them); its loader ($9AF6) skips converting the sizes for presets with a
+  picture in front (+$134E: 1, 2, 11, 17, 20), so from big pixels to one of those everything was painted in the top left
+  quarter until the next pixel size key. cspace.cpp FixPixelSize does the conversion ($697C) when the two disagree for
+  two frames (log "pixel size put right"). 60 shows of 46 s: 10 needed it; the others unchanged, pixel for pixel. Test:
+  TRIP_SEED=55 --showcase, or --press=100:Backspace --press=150:F1 --watch=1364,1c0.
 - Colourspace ST's flashes: its strobes turn colour 0 white (T 10 a second, Q once) -> the calm background is always
   on for it, and the picture shown goes through src/flash_guard.cpp (a copy of the collection's; keep alike).
   CST_RAW_STROBE=1 = the guard alone (tests). --lumalog=<file> (any program) for ..\tools\flash_check.py.
