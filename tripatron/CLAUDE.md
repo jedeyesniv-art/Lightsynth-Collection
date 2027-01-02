@@ -42,6 +42,9 @@ or sent back to the original project. The collection's notes are in ..\CLAUDE.md
   quarter until the next pixel size key. cspace.cpp FixPixelSize does the conversion ($697C) when the two disagree for
   two frames (log "pixel size put right"). 60 shows of 46 s: 10 needed it; the others unchanged, pixel for pixel. Test:
   TRIP_SEED=55 --showcase, or --press=100:Backspace --press=150:F1 --watch=1364,1c0.
+- Colourspace ST's big pixels have a field of 160 x 100 (+$1C0 = 160): Steer and the gestures' anchor go by it (Scale)
+  since 2027-01-02. Steered as 320 x 200 the light crossed the edge in 73% of the frames there (1.5% with small pixels;
+  now 1.6%) - scattered dots instead of the gestures.
 - Colourspace ST's flashes: its strobes turn colour 0 white (T 10 a second, Q once) -> the calm background is always
   on for it, and the picture shown goes through src/flash_guard.cpp (a copy of the collection's; keep alike).
   CST_RAW_STROBE=1 = the guard alone (tests). --lumalog=<file> (any program) for ..\tools\flash_check.py.

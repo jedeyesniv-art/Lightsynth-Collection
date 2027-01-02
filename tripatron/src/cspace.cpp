@@ -94,15 +94,22 @@ bool g_heard = false;
 
 uint16_t Get16(st::Machine& m, uint32_t a) { return uint16_t(m.Ram()[a] << 8 | m.Ram()[a + 1]); }
 
-// The mouse movement that takes the light toward (tx, ty) (0..1, wrapping: the shorter way round), at most kMaxStep.
+// The light's field: 320 x 200, or 160 x 100 with big pixels (the program's own width, +$1C0). Steered as 320 x 200 there
+// (until 2027-01-02) the light never arrived: it ran round the edges nearly every frame instead of drawing the gestures.
+constexpr uint32_t kSizes = 0x1C0;
+int Scale(st::Machine& m) { return Get16(m, m.TextBase() + kSizes) == kW / 2 ? 2 : 1; }
+
+// The mouse movement that takes the light toward (tx, ty) (0..1, wrapping: the shorter way round), at most kMaxStep
+// (half of it with big pixels: the same speed on the screen).
 void Steer(st::Machine& m, double tx, double ty, int* dx, int* dy) {
   const uint32_t base = m.TextBase();
-  auto toward = [](double target, int cur, int size) {
+  const int scale = Scale(m), step = kMaxStep / scale;
+  auto toward = [step](double target, int cur, int size) {
     int d = int(std::lround(target * size)) - cur;
     d = ((d % size) + size + size / 2) % size - size / 2;   // -size/2 .. size/2
-    return std::clamp(d, -kMaxStep, kMaxStep);
+    return std::clamp(d, -step, step);
   };
-  *dx = toward(tx, Get16(m, base + kCursorX), kW), *dy = toward(ty, Get16(m, base + kCursorY), kH);
+  *dx = toward(tx, Get16(m, base + kCursorX), kW / scale), *dy = toward(ty, Get16(m, base + kCursorY), kH / scale);
 }
 
 // Colourspace's pixel size lives in several places: the range of its coordinates (kRange: 319, or 159 with big pixels;
@@ -111,7 +118,7 @@ void Steer(st::Machine& m, double tx, double ty, int* dx, int* dy) {
 // (+$134E: 1, 2, 11, 17, 20). So from big pixels to one of those everything after was painted in the top left quarter,
 // until the next pixel size key (reported with the Linux port, 2027-01-01). Here the conversion it left out, as its own
 // ($697C: sizes, centre, light, an empty trail).
-constexpr uint32_t kRange = 0x1364, kSizes = 0x1C0, kLoading = 0x2C;
+constexpr uint32_t kRange = 0x1364, kLoading = 0x2C;
 int g_odd_size = 0;   // frames the two have disagreed
 void FixPixelSize(st::Machine& m) {
   const uint32_t base = m.TextBase();
@@ -219,13 +226,14 @@ void CycleMusic() {
 void Music(st::Machine* m, const music::Frame& f, bool player, bool placed, int* dx, int* dy, uint8_t* buttons) {
   g_music_time += kDt;
   const uint32_t base = m->TextBase();
+  const double field_w = kW / Scale(*m), field_h = kH / Scale(*m);
   const motion::Listen heard = g_ears.Step(f, kDt);
   const motion::Cue c = g_conductor.Step(f, heard, kDt);
   if (player && !placed) {   // the player has it: the gestures start again from wherever they leave the light
-    g_ax = Get16(*m, base + kCursorX) / double(kW), g_ay = Get16(*m, base + kCursorY) / double(kH);
+    g_ax = Get16(*m, base + kCursorX) / field_w, g_ay = Get16(*m, base + kCursorY) / field_h;
   }
   g_hand.SetAnchor(g_ax, g_ay);
-  const double cx = Get16(*m, base + kCursorX) / double(kW), cy = Get16(*m, base + kCursorY) / double(kH);
+  const double cx = Get16(*m, base + kCursorX) / field_w, cy = Get16(*m, base + kCursorY) / field_h;
   const motion::Pose pose = g_hand.Step(f, heard, c, kDt, cx, cy, kMaxStep * 50.0 / kW);
   if (c.section)
     LOG("music: %s (%s) at %.1f s: %d beats, rhythm %s, intensity %.2f, tempo %.0f", c.drop ? "DROP" : motion::Name(c.mood),
