@@ -40,7 +40,7 @@ cp "$(need "$ROOT/build/lightsynth")" "$PKG/lightsynth"
 mkdir -p "$PKG/art" "$PKG/manuals"
 cp "$ROOT"/Art/panels/*.png "$PKG/art/"
 cp "$(need "$ROOT/Private/manuals/csp.txt")" "$(need "$ROOT/Private/manuals/neon.txt")" "$PKG/manuals/"
-cp "$(need "$ROOT/Private/Trip-A-Tron/MANUAL.TXT")" "$PKG/manuals/trip.txt"
+cp "$(need "$ROOT/Private/manuals/trip.txt")" "$PKG/manuals/"
 [ -f "$ROOT/Private/manuals/cst.txt" ] && cp "$ROOT/Private/manuals/cst.txt" "$PKG/manuals/"   # (Colourspace ST's readme)
 licences "$PKG"
 

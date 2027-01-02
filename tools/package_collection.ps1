@@ -157,11 +157,11 @@ if (-not (Test-Path (Join-Path $repo "Art\steam\capsule_600x900.png"))) {
 }
 $sart = New-Item -ItemType Directory -Force (Join-Path $dist "steam_art")
 Copy-Item (Join-Path $repo "Art\steam\*.png") $sart
-# the manuals the launcher shows (Y): Colourspace's (its disk B) and Neon's from Private\manuals\, Trip-A-Tron's
-# MANUAL.TXT (Piku's transcription) from its disk folder
+# the manuals the launcher shows (Y): Private\manuals\ (trip.txt = the MANUAL.TXT in Trip-A-Tron's disk
+# folder, Piku's transcription, with a note on the Esc key)
 $man = New-Item -ItemType Directory -Force (Join-Path $dist "manuals")
 Copy-Item (Need "$repo\Private\manuals\csp.txt"), (Need "$repo\Private\manuals\neon.txt"), (Need "$repo\Private\manuals\cst.txt") $man
-Copy-Item (Need "$repo\Private\Trip-A-Tron\MANUAL.TXT") (Join-Path $man "trip.txt")
+Copy-Item (Need "$repo\Private\manuals\trip.txt") $man
 New-Item -ItemType Directory -Force (Join-Path $dist "userdata") | Out-Null
 $lic = New-Item -ItemType Directory -Force (Join-Path $dist "licenses")   # the launcher's (each program has its own)
 Copy-Item (Need "$repo\third_party\SDL\LICENSE.txt") (Join-Path $lic "SDL-zlib.txt")
